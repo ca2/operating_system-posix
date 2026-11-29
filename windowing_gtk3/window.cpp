@@ -2,7 +2,11 @@
 // recreated by Camilo 2021-01-28 22:20 <3TBS, Mummi and bilbo!!
 // hi5 contribution...
 #include "platform.h"
-#include "buffer.h"
+#include "graphics.h"
+#include "icon.h"
+#ifdef GDK_WINDOWING_X11
+#include <gdk/gdkx.h>
+#endif
 #include "keyboard.h"
 #include "window.h"
 #include "windowing_gtk3.h"
@@ -15,6 +19,7 @@
 #include "acme/user/user/_text_stream.h"
 #include "apex/platform/node.h"
 #include "apex/platform/system.h"
+#include "aura/graphics/graphics/buffer_item.h"
 #include "aura/graphics/graphics/graphics.h"
 #include "aura/message/user.h"
 #include "aura/user/user/interaction_thread.h"
@@ -37,7 +42,9 @@
 //void on_sn_launch_context(void * pSnContext, Window window);
 
 void on_sn_launch_complete(void* pSnContext);
-
+#ifndef MORE_LOG
+#define MORE_LOG 0
+#endif
 
 ::particle* user_synchronization();
 
@@ -419,9 +426,28 @@ namespace windowing_gtk3
    //   }
 
 
+   void window::request_initial_frame(const char *reason)
+   {
+      if (m_bRequestedInitialFrame || !user_interaction()) return;
+      m_bRequestedInitialFrame = true;
+      information() << "GTK3: requesting initial frame: " << reason
+         << " for " << ::platform::type(user_interaction()).name();
+      user_interaction()->set_need_layout();
+      user_interaction()->set_need_redraw();
+      user_interaction()->post_redraw();
+   }
+
    void window::_on_cairo_draw(GtkWidget* widget, cairo_t* cr)
    {
 
+      // Micro dialogs use Nano graphics, not Aura's graphics-thread buffer.
+      if (m_pacmeuserinteraction && !user_interaction())
+      {
+         ::gtk3::acme::windowing::window::_on_cairo_draw(widget, cr);
+         return;
+      }
+
+#if MORE_LOG
       fprintf(
    stderr,
    "ACTIVE GTK3 DRAW: %s:%d widget=%p cr=%p\n",
@@ -431,6 +457,7 @@ namespace windowing_gtk3
    static_cast<void *>(cr));
 
       fflush(stderr);
+#endif
 
       try
       {
@@ -439,7 +466,7 @@ namespace windowing_gtk3
 
          if (!pbuffer)
          {
-
+            request_initial_frame("graphics buffer not ready");
             return;
 
          }
@@ -448,23 +475,44 @@ namespace windowing_gtk3
 
          auto pitem = pbuffer->get_screen_item();
 
-         synchronous_lock slImage(pitem->m_pmutex, DEFAULT_SYNCHRONOUS_LOCK_SUFFIX);
+         if (!pitem)
+         {
+            slGraphics.unlock();
+            request_initial_frame("screen buffer item not ready");
+            return;
 
-         if (pitem && pitem->m_pimage2 && pitem->m_pimage2.ok())
+         }
+
+         synchronous_lock slImage(pitem->m_pmutex, DEFAULT_SYNCHRONOUS_LOCK_SUFFIX);
+         if (!pitem->m_pimageBufferItem || !pitem->m_pimageBufferItem.ok())
+         {
+            slImage.unlock();
+            slGraphics.unlock();
+            request_initial_frame("screen image not ready");
+            return;
+         }
+
+         if (pitem && pitem->m_pimageBufferItem && pitem->m_pimageBufferItem.ok())
          {
 
+            const auto sizeImage = pitem->m_pimageBufferItem->size();
+            if (!m_bLoggedInitialFrame)
+            {
+               m_bLoggedInitialFrame = true;
+               information() << "GTK3: presenting initial frame for "
+                  << ::platform::type(user_interaction()).name()
+                  << " source=" << sizeImage.cx << "x" << sizeImage.cy
+                  << " origin=" << pitem->m_pimageBufferItem->m_point.x << ","
+                  << pitem->m_pimageBufferItem->m_point.y
+                  << " widget=" << gtk_widget_get_allocated_width(widget) << "x"
+                  << gtk_widget_get_allocated_height(widget);
+            }
+#if MORE_LOG
+            const int iGtkWidth = gtk_widget_get_allocated_width(widget);
 
-            const int iGtkWidth =
-   gtk_widget_get_allocated_width(widget);
+            const int iGtkHeight = gtk_widget_get_allocated_height(widget);
 
-            const int iGtkHeight =
-               gtk_widget_get_allocated_height(widget);
-
-            const int iGtkScale =
-               gtk_widget_get_scale_factor(widget);
-
-            const auto sizeImage =
-               pitem->m_pimage2->size();
+            const int iGtkScale = gtk_widget_get_scale_factor(widget);
 
             cairo_matrix_t matrix;
 
@@ -475,12 +523,15 @@ namespace windowing_gtk3
                "GTK3 PRESENT: "
                "gtk-allocation=%dx%d "
                "gtk-scale=%d "
+               "m_pointWindow=%dx%d "
                "m_sizeWindow=%dx%d "
                "image=%dx%d "
                "CTM=[%.2f %.2f %.2f %.2f %.2f %.2f]\n",
                iGtkWidth,
                iGtkHeight,
                iGtkScale,
+               m_pointWindow.x,
+               m_pointWindow.y,
                m_sizeWindow.cx,
                m_sizeWindow.cy,
                sizeImage.cx,
@@ -493,6 +544,7 @@ namespace windowing_gtk3
                matrix.y0);
 
             fflush(stderr);
+#endif
 
             auto pdraw2dgraphics = createø<::draw2d::graphics>();
             //         cairo_set_source_rgba(cr, 0, 0, 0, 0); // Fully transparent background
@@ -515,26 +567,69 @@ namespace windowing_gtk3
 
             pdraw2dgraphics->attach(cr);
             //pdraw2dgraphics->set_alpha_mode(::draw2d::e_alpha_mode_set);
-            ::f64_rectangle r;
+            ::f64_rectangle rectangleSource;
             //int width = gtk_widget_get_allocated_width(widget);
             //int height = gtk_widget_get_allocated_height(widget);
-            int width = m_sizeWindow.cx;
-            int height = m_sizeWindow.cy;
-            r.left = 0;
-            r.top = 0;
-            r.right = width;
-            r.bottom = height;
+            // Copy the viewport belonging to this buffered frame, which may
+            // precede the current window position during a move.
+            int x = pitem->m_pimageBufferItem->m_point.x;
+            int y = pitem->m_pimageBufferItem->m_point.y;
+            int width = sizeImage.cx;
+            int height = sizeImage.cy;
+#if MORE_LOG
+            information() << "GTK3 present: buffered source origin=" << x << "," << y
+               << " size=" << width << "," << height
+               << " current window origin=" << m_pointWindow.x << "," << m_pointWindow.y;
+#endif
+            rectangleSource.left = x;
+            rectangleSource.top = y;
+            rectangleSource.set_size({width,height});
+            ::f64_rectangle rectangleTarget;
+            int xTarget = 0;
+            int yTarget = 0;
+            int widthTarget = m_sizeWindow.cx;
+            int heightTarget = m_sizeWindow.cy;
+            rectangleTarget.left = xTarget;
+            rectangleTarget.top = yTarget;
+            rectangleTarget.set_size({widthTarget, heightTarget});
             ///pdraw2dgraphics->fill_solid_rectangle(r, argb(0, 0, 0, 0));
             pdraw2dgraphics->set_alpha_mode(::draw2d::e_alpha_mode_set);
-            ::image::image_source imagesource(pitem->m_pimage2, r);
-            ::image::image_drawing_options imagedrawingoptions(r);
+            ::image::image_source imagesource(pitem->m_pimageBufferItem, rectangleSource);
+            ::image::image_drawing_options imagedrawingoptions(rectangleTarget);
             ::image::image_drawing imagedrawing(imagedrawingoptions, imagesource);
             pdraw2dgraphics->draw(imagedrawing);
+            
+            if(1)
+            {
+                
+                pdraw2dgraphics->set_alpha_mode(::draw2d::e_alpha_mode_blend);
+                auto rectangleDiagnostic1 = ::f64_rectangle_dimension(0, 0, 50, 50);
+                auto colorDiagnostic1 = ::argb(0.5, 0.2, 0.6, 0.9);
+                pdraw2dgraphics->fill_solid_rectangle(rectangleDiagnostic1, colorDiagnostic1);
+                auto rectangleDiagnostic2 = ::f64_rectangle_dimension(m_sizeWindow.cx - 50, 0, 50, 50);
+                auto colorDiagnostic2 = ::argb(0.5, 0.2, 0.6, 0.9);
+                pdraw2dgraphics->fill_solid_rectangle(rectangleDiagnostic2, colorDiagnostic2);
+                auto rectangleDiagnostic3 = ::f64_rectangle_dimension(0, m_sizeWindow.cy - 50, 50, 50);
+                auto colorDiagnostic3 = ::argb(0.5, 0.2, 0.6, 0.9);
+                pdraw2dgraphics->fill_solid_rectangle(rectangleDiagnostic3, colorDiagnostic3);
+                auto rectangleDiagnostic4 = ::f64_rectangle_dimension(m_sizeWindow.cx - 50, m_sizeWindow.cy - 50, 50, 50);
+                auto colorDiagnostic4 = ::argb(0.5, 0.2, 0.6, 0.9);
+                pdraw2dgraphics->fill_solid_rectangle(rectangleDiagnostic4, colorDiagnostic4);
+                
+            }
+            
             pdraw2dgraphics->detach();
 
             pbuffer->on_end_draw();
 
          }
+         
+         
+        //~ cairo_set_source_rgba(cr, 0.1, 0.5, 0.8, 0.7);
+        //~ //         //
+        //~ //         // // Draw rectangle
+        //~ cairo_rectangle(cr, 0, 0, 50, 50); // x, y, width, height
+        //~ cairo_fill(cr);
 
 
          // ::f64_rectangle r;
@@ -878,6 +973,11 @@ namespace windowing_gtk3
    bool window::_on_window_state(GtkWidget* widget, GdkEventWindowState* happening)
    {
 
+      if (m_pacmeuserinteraction && !user_interaction())
+      {
+         return ::gtk3::acme::windowing::window::_on_window_state(widget, happening);
+      }
+
       if (happening->changed_mask & GDK_WINDOW_STATE_FOCUSED)
       {
 
@@ -1072,6 +1172,28 @@ namespace windowing_gtk3
       // // Pass the key press event to the IM context
       bool bHandled = (gtk_im_context_filter_keypress(m_pimcontext, event));
 
+#if defined(__SUNOS__)
+      // Some OpenIndiana IM configurations leave ordinary printable keys
+      // unhandled. Key-down messages alone do not carry character text.
+      if (!bHandled && !(event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK | GDK_META_MASK)))
+      {
+
+         auto unicode = gdk_keyval_to_unicode(event->keyval);
+         if (unicode && g_unichar_isprint(unicode))
+         {
+
+            gchar text[7] = {};
+            auto length = g_unichar_to_utf8(unicode, text);
+            text[length] = '\0';
+            information() << "GTK3 key: IM unhandled, delivering printable text";
+            _on_text(text);
+            bHandled = true;
+
+         }
+
+      }
+#endif
+
       gchar* preedit_string = NULL;
 
       gint cursor_pos = 0;
@@ -1161,7 +1283,13 @@ namespace windowing_gtk3
 
          ::cast<::user::interaction> puserinteraction = m_pacmeuserinteraction;
 
-         puserinteraction->send_message(pkey);
+         if (!puserinteraction) return;
+         // GTK must return to its main loop: key handlers can request clipboard
+         // data or show native windows, both of which need that same loop.
+         puserinteraction->user_post([puserinteraction, pkey]()
+         {
+            puserinteraction->message_handler(pkey);
+         });
 
          //         message_handler(pkey);
 
@@ -1192,7 +1320,13 @@ namespace windowing_gtk3
 
          ::cast<::user::interaction> puserinteraction = m_pacmeuserinteraction;
 
-         puserinteraction->send_message(pkey);
+         if (!puserinteraction) return;
+         // GTK must return to its main loop: key handlers can request clipboard
+         // data or show native windows, both of which need that same loop.
+         puserinteraction->user_post([puserinteraction, pkey]()
+         {
+            puserinteraction->message_handler(pkey);
+         });
 
          //aaa_m_pacmeuserinteractionKeyboardFocus->send_message(pkey);
 
@@ -1298,17 +1432,22 @@ namespace windowing_gtk3
    void window::_on_text(const ::scoped_string& scopedstr)
    {
 
-      on_text(scopedstr, scopedstr.size());
+      ::cast<::user::interaction> target = m_pacmeuserinteraction;
+      if (!target) return;
+      ::pointer<window> window = this;
+      ::string text(scopedstr);
+      // IM text must stay ordered with the queued key-down/key-up events.
+      target->user_post([window, text]() { window->on_text(text.c_str(), text.size()); });
 
    }
 
 
    //void window::create_window(::windowing::window * pimpl)
-   void window::create_window()
+   void window::create_window(::enum_parallelization eparallelization)
    {
 
 
-      ::windowing::window::create_window();
+      ::windowing::window::create_window(eparallelization);
 
 
       //
@@ -2580,7 +2719,7 @@ namespace windowing_gtk3
    //   oswindow_dataptra *window::s_pdataptra = nullptr;
    //
    //
-   //   ::pointer< ::mutex >window::s_pmutex = nullptr;
+   //   ::pointer< ::parallelization::mutex >window::s_pmutex = nullptr;
 
 
    //   int oswindow_find_message_only_window(::windowing::window *pimpl)
@@ -2847,6 +2986,24 @@ namespace windowing_gtk3
    bool window::bamf_set_icon()
    {
 
+#ifdef GDK_WINDOWING_X11
+      auto pathDesktopFile = node()->get_desktop_file_path(get_app());
+      if (pathDesktopFile.has_character())
+      {
+         main_send([this, pathDesktopFile]()
+         {
+            auto pgdkwindow = gtk_widget_get_window(m_pgtkwidget);
+            if (pgdkwindow && GDK_IS_X11_WINDOW(pgdkwindow))
+               gdk_property_change(pgdkwindow,
+                  gdk_atom_intern_static_string("_BAMF_DESKTOP_FILE"),
+                  gdk_atom_intern_static_string("UTF8_STRING"), 8,
+                  GDK_PROP_MODE_REPLACE,
+                  reinterpret_cast<const guchar *>(pathDesktopFile.c_str()),
+                  pathDesktopFile.length());
+         });
+      }
+#endif
+
       synchronous_lock synchronouslock(user_synchronization(), DEFAULT_SYNCHRONOUS_LOCK_SUFFIX);
 
       //      auto psystem = system();
@@ -2901,6 +3058,18 @@ namespace windowing_gtk3
    //
    //   }
 
+
+   void window::set_icon(::windowing::icon *picon)
+   {
+      ::windowing::window::set_icon(picon);
+      ::cast<::windowing_gtk3::icon> pgtkicon = picon;
+      main_send([this, pgtkicon]()
+      {
+         if (m_pgtkwidget && pgtkicon)
+            gtk_window_set_icon(GTK_WINDOW(m_pgtkwidget),
+               static_cast<GdkPixbuf *>(pgtkicon->m_pGtkPixbuf));
+      });
+   }
 
    bool window::set_icon(::image::image* pimage)
    {
@@ -3284,46 +3453,78 @@ namespace windowing_gtk3
 
    }
 
-   ::i32_rectangle window::get_window_rectangle()
-   {
+   //~ ::i32_rectangle window::get_window_rectangle()
+   //~ {
 
 
-   GdkWindow * pgdkwindow = gtk_widget_get_window(m_pgtkwidget);
+   //~ GdkWindow * pgdkwindow = gtk_widget_get_window(m_pgtkwidget);
 
-   if(!pgdkwindow)
-   {
-   return ::windowing::window::get_window_rectangle();
+   //~ if(!pgdkwindow)
+   //~ {
+   //~ return ::windowing::window::get_window_rectangle();
 
-   }
+   //~ }
 
-   GdkDisplay * pgdkdisplay = gdk_window_get_display(pgdkwindow);
+   //~ GdkDisplay * pgdkdisplay = gdk_window_get_display(pgdkwindow);
 
-       GdkMonitor * pgdkmonitor =
-           gdk_display_get_monitor_at_window(pgdkdisplay, pgdkwindow);
+       //~ GdkMonitor * pgdkmonitor =
+           //~ gdk_display_get_monitor_at_window(pgdkdisplay, pgdkwindow);
 
-       if(!pgdkmonitor)
-       {
-       return ::windowing::window::get_window_rectangle();
-       }
-           GdkRectangle geometry;
-           gdk_monitor_get_geometry(pgdkmonitor, &geometry);
-
-
-        return ::i32_rectangle_dimension(
-        geometry.x,
-        geometry.y,
-        geometry.width,
-        geometry.height
-        );
-           //int width  = geometry.width;
-           //int height = geometry.height;
-
-           //g_print("Monitor resolution: %dx%d\n", width, height);
-//       }
+       //~ if(!pgdkmonitor)
+       //~ {
+       //~ return ::windowing::window::get_window_rectangle();
+       //~ }
+           //~ GdkRectangle geometry;
+           //~ gdk_monitor_get_geometry(pgdkmonitor, &geometry);
 
 
-   }
+        //~ return ::i32_rectangle_dimension(
+        //~ geometry.x,
+        //~ geometry.y,
+        //~ geometry.width,
+        //~ geometry.height
+        //~ );
+           //~ //int width  = geometry.width;
+           //~ //int height = geometry.height;
 
+           //~ //g_print("Monitor resolution: %dx%d\n", width, height);
+//~ //       }
+
+
+   //~ }
+
+
+::i32_rectangle window::get_window_rectangle()
+{
+    GtkWidget * pgtkwidget = m_pgtkwidget;
+    if (!pgtkwidget)
+    {
+        return ::windowing::window::get_window_rectangle();
+    }
+
+    GdkWindow * pgdkwindow = gtk_widget_get_window(pgtkwidget);
+    if (!pgdkwindow)
+    {
+        return ::windowing::window::get_window_rectangle();
+    }
+
+    // Get the window's root coordinates (x, y) and its dimensions (width, height)
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+
+    gdk_window_get_origin(pgdkwindow, &x, &y);
+    width = gdk_window_get_width(pgdkwindow);
+    height = gdk_window_get_height(pgdkwindow);
+
+    return ::i32_rectangle_dimension(
+        x,
+        y,
+        width,
+        height
+    );
+}
 
    //   ::Window window::get_parent_handle()
    //   {
@@ -4434,6 +4635,13 @@ namespace windowing_gtk3
 
    void window::set_window_text(const ::scoped_string& scopedstr)
    {
+
+      ::string title(scopedstr);
+      main_send([this, title]()
+      {
+         if (m_pgtkwidget)
+            gtk_window_set_title(GTK_WINDOW(m_pgtkwidget), title.c_str());
+      });
 
       //      m_strWindowText = pszString;
 
@@ -5673,7 +5881,7 @@ namespace windowing_gtk3
 
       });
 
-#ifdef MORE_LOG
+#if MORE_LOG
       information() << "window_do_update_screen";
 #endif
 
@@ -7029,6 +7237,12 @@ namespace windowing_gtk3
 
    void window::_on_configure()
    {
+
+      if (m_pacmeuserinteraction && !user_interaction())
+      {
+         ::gtk3::acme::windowing::window::_on_configure();
+         return;
+      }
 
       if (windowing_bias() == ::windowing::e_bias_linux_mint_x_cinnamon_22_1)
       {

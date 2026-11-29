@@ -5,7 +5,7 @@
 #include "node.h"
 #include "file_system.h"
 #include "directory_system.h"
-#include "mutex.h"
+#include "acme/parallelization/mutex.h"
 #include "exclusive.h"
 #include "acme/exception/interface_only.h"
 #include "acme/filesystem/file/exception.h"
@@ -27,6 +27,13 @@
 #include "acme/_operating_system.h"
 #include "acme/operating_system/ansi/_pthread.h"
 #include <poll.h>
+#include <errno.h>
+#ifdef __HAIKU__
+#include <OS.h>
+#endif
+#ifdef __SUNOS__
+#include <sys/resource.h>
+#endif
 #include "pty_process.h"
 #define DEEP_LOG_HERE 0
 
@@ -96,7 +103,7 @@ using array_of_malloced_pointer = ::array_particle < array_of_malloced_pointer_b
 #endif
 
 
-#if defined(__APPLE__) || defined(NETBSD) || defined(FREEBSD)
+#if defined(__APPLE__) || defined(NETBSD) || defined(FREEBSD) || defined(__SUNOS__)
 
 #define HOST_NAME_MAX _POSIX_HOST_NAME_MAX
 
@@ -371,17 +378,17 @@ namespace acme_posix
 
    }
 
-   // void node::call_async see process.cpp
-   // void node::call_sync see process.cpp
-   // void node::create_process see process.cpp
-   // void node::_create_process3 see process.cpp
-   // void node::run_silent see process.cpp
+   // void node::call_async see process_process.cpp
+   // void node::call_sync see process_process.cpp
+   // void node::create_process see process_process.cpp
+   // void node::_create_process3 see process_process.cpp
+   // void node::run_silent see process_process.cpp
 
-   // void node::module_path_from_pid see process.cpp
-   // void node::module_path_get_pid see process.cpp
-   // void node::command_line_from_pid see process.cpp
-   // void node::is_shared_library_busy see process.cpp
-   // void node::is_shared_library_busy see process.cpp
+   // void node::module_path_from_pid see process_process.cpp
+   // void node::module_path_get_pid see process_process.cpp
+   // void node::command_line_from_pid see process_process.cpp
+   // void node::is_shared_library_busy see process_process.cpp
+   // void node::is_shared_library_busy see process_process.cpp
 
    bool node::is_process_running(::process_identifier pid)
    {
@@ -433,24 +440,24 @@ namespace acme_posix
    }
 
 
-   ::pointer < ::mutex > node::create_local_named_mutex(::particle * pparticleContext, bool bInitialOwner, const ::scoped_string & scopedstrName, security_attributes * psecurityattributes)
+   ::pointer < ::parallelization::mutex > node::create_local_named_mutex(::particle * pparticleContext, bool bInitialOwner, const ::scoped_string & scopedstrName, security_attributes * psecurityattributes)
    {
 
-      return allocateø mutex(pparticleContext, bInitialOwner, "Local\\" + scopedstrName);
+      return allocateø ::parallelization::mutex(pparticleContext, bInitialOwner, "Local/" + scopedstrName, psecurityattributes);
 
    }
 
 
-   ::pointer < ::mutex > node::create_global_named_mutex(::particle * pparticleContext, bool bInitialOwner, const ::scoped_string & scopedstrName, security_attributes * psecurityattributes)
+   ::pointer < ::parallelization::mutex > node::create_global_named_mutex(::particle * pparticleContext, bool bInitialOwner, const ::scoped_string & scopedstrName, security_attributes * psecurityattributes)
    {
 
-      return allocateø mutex(pparticleContext, bInitialOwner, "Global\\" + scopedstrName);
+      return allocateø ::parallelization::mutex(pparticleContext, bInitialOwner, "Global/" + scopedstrName, psecurityattributes);
 
    }
 
 
 
-   ::pointer<::mutex>node::open_named_mutex(::particle * pparticle, const_char_pointer lpszName)
+   ::pointer<::parallelization::mutex>node::open_named_mutex(::particle * pparticle, const_char_pointer lpszName)
 {
 
 #ifdef WINDOWS
@@ -577,7 +584,7 @@ namespace acme_posix
 
    //pthread_mutex_init(m_pmutex, &attr);
 
-   auto pmutex = allocateø mutex(e_create_new, lpszName, iFd, false);
+   auto pmutex = allocateø ::parallelization::mutex(e_create_new, lpszName, iFd, false);
 
    return pmutex;
 
@@ -612,7 +619,7 @@ namespace acme_posix
 }
 
 
-   ::pointer < ::mutex > node::open_local_named_mutex(::particle * pparticleContext, const ::scoped_string & scopedstrName)
+   ::pointer < ::parallelization::mutex > node::open_local_named_mutex(::particle * pparticleContext, const ::scoped_string & scopedstrName)
    {
 
       return open_named_mutex(pparticleContext, "Local/" + scopedstrName);
@@ -620,7 +627,7 @@ namespace acme_posix
    }
 
 
-   ::pointer < ::mutex > node::open_global_named_mutex(::particle * pparticleContext, const ::scoped_string & scopedstrName)
+   ::pointer < ::parallelization::mutex > node::open_global_named_mutex(::particle * pparticleContext, const ::scoped_string & scopedstrName)
    {
 
       return open_named_mutex(pparticleContext, "Global/" + scopedstrName);
@@ -713,30 +720,28 @@ namespace acme_posix
 
    void node::reboot()
    {
-
-/*#ifdef LINUX
-
-      dbus_do_power_off("Reboot");
-
-#endif*/
-#if !defined(APPLE_IOS)
-
-
-   int iErrorCode =  ::system("systemctl reboot");
-
-      if(iErrorCode)
+#if defined(LINUX)
+      // One request through the desktop's polkit agent. systemctl can fall back
+      // to a second, different authorization request after reboot is denied.
+      ::string error;
+      ::i32 exitCode = -1;
+      get_posix_shell_command_output(
+         "gdbus call --system --interactive --timeout 300 "
+         "--dest org.freedesktop.login1 --object-path /org/freedesktop/login1 "
+         "--method org.freedesktop.login1.Manager.Reboot true",
+         e_posix_shell_system_default, &error, &exitCode, 5_min);
+      if (exitCode != 0)
       {
-
-         throw ::exception(error_failed);
-
-
+         throw ::exception(error_failed, "The system did not authorize the restart.", error);
       }
-
+#elif !defined(APPLE_IOS)
+      if (::system("systemctl reboot") != 0) throw ::exception(error_failed);
 #endif
 
       //return success;
 
    }
+
 
    // http://stackoverflow.com/questions/150355/programmatically-find-the-number-of-cores-on-a-machine
    // http://stackoverflow.com/users/1275169/l3x
@@ -1541,6 +1546,57 @@ namespace acme_posix
 
    bool node::set_process_priority(::enum_priority epriority)
 {
+#ifdef __HAIKU__
+      int32 priority;
+      switch (epriority)
+      {
+      case e_priority_idle: priority = B_LOWEST_ACTIVE_PRIORITY; break;
+      case e_priority_lowest: priority = B_LOW_PRIORITY; break;
+      case e_priority_below_normal: priority = 8; break;
+      case e_priority_normal: priority = B_NORMAL_PRIORITY; break;
+      case e_priority_above_normal: priority = B_DISPLAY_PRIORITY; break;
+      case e_priority_highest: priority = B_URGENT_DISPLAY_PRIORITY; break;
+      case e_priority_time_critical: priority = B_REAL_TIME_PRIORITY; break;
+      default: return false;
+      }
+      thread_info current;
+      if (get_thread_info(find_thread(nullptr), &current) != B_OK) return false;
+      int32 cookie = 0;
+      thread_info info;
+      bool success = true;
+      while (get_next_thread_info(current.team, &cookie, &info) == B_OK)
+      {
+         auto status = set_thread_priority(info.thread, priority);
+         if (status != B_OK && status != B_BAD_THREAD_ID)
+         {
+            warning() << "Could not set Haiku thread priority: thread=" << info.thread << ", status=" << status;
+            success = false;
+         }
+      }
+      return success;
+#elif defined(__SUNOS__)
+      int iNice;
+      switch (epriority)
+      {
+      case e_priority_idle: iNice = 19; break;
+      case e_priority_lowest: iNice = 10; break;
+      case e_priority_below_normal: iNice = 5; break;
+      case e_priority_normal: iNice = 0; break;
+      case e_priority_above_normal: iNice = -5; break;
+      case e_priority_highest: iNice = -10; break;
+      case e_priority_time_critical: iNice = -20; break;
+      default: return false;
+      }
+      // A priority request must not prevent application startup when the
+      // desktop user has no permission to decrease the process nice value.
+      // This changes TS priority only, not the real-time scheduling class.
+      if (::setpriority(PRIO_PROCESS, 0, iNice) == 0)
+         return true;
+      int iError = errno;
+      warning() << "Could not set process priority: nice=" << iNice
+         << ", errno=" << iError;
+      return false;
+#else
       
 //#ifdef LINUX
       
@@ -1549,6 +1605,7 @@ namespace acme_posix
 //#else
       
       return ::platform::node::set_process_priority(epriority);
+#endif
       
 ///#endif
       
@@ -2928,9 +2985,9 @@ namespace acme_posix
       pty_process proc;
 
 
-      proc.add_command_line("echo 'hello from PtyProcess'");
-      proc.add_command_line("pwd");
-      proc.add_command_line("ls");
+      //proc.add_command_line("echo 'hello from PtyProcess'");
+      //proc.add_command_line("pwd");
+      //proc.add_command_line("ls");
 
       for (auto & strCommandLine : straCommands)
       {
@@ -3151,40 +3208,38 @@ namespace acme_posix
 
    void node::detached_command(const ::scoped_string & scopedstrCommand, const ::file::path & pathLog)
    {
-
-      ::string strCommand;
-
-      ::string strCommandToDetach(scopedstrCommand);
-
-      if(pathLog.has_character())
+      // Keep the complete shell program in argv[2]. Re-parsing nested double
+      // quotes through command_system used to leave nohup without a command.
+      ::string strScript = "nohup " + ::string(scopedstrCommand);
+      if (pathLog.has_character())
       {
-
-         strCommand.formatf("/bin/sh -c \"nohup %s > \\\"%s\\\"\"",
-                             strCommandToDetach.c_str(),
-                             pathLog.c_str());
+         ::string strLog(pathLog);
+         strLog.find_replace("'", "'\\''");
+         strScript += " > '" + strLog + "' 2>&1";
       }
       else
       {
-
-         strCommand.formatf("/bin/sh -c \"nohup %s\"", strCommandToDetach.c_str());
-
+         strScript += " > /dev/null 2>&1";
       }
-
-
-      printf_line("Going to execute command: \"%s\"", strCommand.c_str());
-
-      auto log = std_inline_log();
-
-      log.set_timeout(5_min);
-
-      auto iExitCode = this->command_system(strCommand, log);
-
-      if(iExitCode != 0) {
-
-         throw ::exception(error_failed);
-
+      strScript += " < /dev/null &";
+      char * argv[] = {const_cast<char *>("/bin/sh"), const_cast<char *>("-c"),
+         const_cast<char *>(strScript.c_str()), nullptr};
+      pid_t pid;
+      int result = posix_spawn(&pid, argv[0], nullptr, nullptr, argv, ::system()->m_envp);
+      if (result != 0)
+      {
+         throw ::exception(error_failed, "Could not spawn detached command shell");
       }
-
+      int status = 0;
+      pid_t waited;
+      do
+      {
+         waited = waitpid(pid, &status, 0);
+      } while (waited < 0 && errno == EINTR);
+      if (waited < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+      {
+         throw ::exception(error_failed, "Detached command shell failed");
+      }
    }
 
 
@@ -3607,7 +3662,7 @@ namespace acme_posix
          
 #ifdef CUBE
 
-#if defined(LINUX) || defined(__BSD__)
+#if defined(LINUX) || defined(__BSD__) || defined(__SUNOS__)
 
          return "command_line";
          
@@ -3629,7 +3684,7 @@ namespace acme_posix
          
 #ifdef CUBE
 
-#if defined(LINUX) || defined(__BSD__)
+#if defined(LINUX) || defined(__BSD__) || defined(__SUNOS__)
 
          return "command_line";
          

@@ -1,17 +1,21 @@
 cmake_minimum_required(VERSION 3.16)
 project(audio_sunaudio CXX)
 
+if(__SUNOS__)
+   find_path(SUNOS_AUDIO_INCLUDE_DIR NAMES sys/audioio.h)
+   if(NOT SUNOS_AUDIO_INCLUDE_DIR)
+      message(FATAL_ERROR
+         "SunOS audio development headers are missing (sys/audioio.h). "
+         "Install them with: sudo pkg install system/header/header-audio")
+   endif()
+endif()
 
 list(APPEND library_source
    _.h
    #_library.h
    _factory.cpp
-   audiodev.cpp
-   audiodev.h
    audio_mmsystem_wave_in.h
    #cmus_sndio.cpp
-   drvctl.cpp
-   drvctl.h
    platform.cpp
    platform.h
 #   snd_pcm.cpp
@@ -31,6 +35,13 @@ sunaudio.h
    )
 
 
+if(__SUNOS__)
+   list(APPEND library_source sunaudio_streams.cpp sunaudio_streams.h)
+   set_source_files_properties(sunaudio_streams.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+else()
+   list(APPEND library_source audiodev.cpp audiodev.h drvctl.cpp drvctl.h)
+endif()
+
 list(APPEND library_references
    acme
    apex
@@ -42,6 +53,10 @@ list(APPEND library_references
 add_library(${PROJECT_NAME} SHARED ${library_source})
 add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
+if(__SUNOS__)
+   target_include_directories(${PROJECT_NAME} PUBLIC ${SUNOS_AUDIO_INCLUDE_DIR})
+   target_include_directories(static_${PROJECT_NAME} PUBLIC ${SUNOS_AUDIO_INCLUDE_DIR})
+endif()
 
 if (NOT ${NO_PRECOMPILED_HEADER})
 
@@ -57,16 +72,39 @@ set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 if(${WIN32})
 
 
-   target_compile_options(${PROJECT_NAME} PRIVATE "/MD$<$<CONFIG:Debug>:d>")
-   target_link_options(${PROJECT_NAME} PRIVATE "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
-   target_link_options(${PROJECT_NAME} PRIVATE "/SUBSYSTEM:WINDOWS")
-   target_link_libraries(${PROJECT_NAME} PRIVATE prop ${library_references} ${global_library_references})
 
 
-elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
+   if(MSVC)
 
 
-   pkg_check_modules(${PROJECT_NAME}_PKGCONFIG sndio)
+      target_compile_options(${PROJECT_NAME} PRIVATE    "/MD$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/SUBSYSTEM:WINDOWS")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/bigobj")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   else()
+
+
+      target_link_options(${PROJECT_NAME} PRIVATE "-mwindows")
+      target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   endif()
+
+
+   target_link_libraries(${PROJECT_NAME} PRIVATE ${library_references} ${global_library_references})
+
+
+elseif (${LINUX} OR ${__BSD__} OR ${__ANDROID__} OR ${__SUNOS__} OR ${__HAIKU__})
+
+
+# Device discovery uses NetBSD proplib, not sndio.
+   if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+      list(APPEND library_references prop)
+   endif()
 
 
    target_compile_options(${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive  ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)
@@ -74,13 +112,14 @@ elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
    target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
 
 
-   target_compile_options(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
-   target_compile_options(static_${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
-   target_link_options(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_LDFLAGS})
-   target_link_options(static_${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_LDFLAGS})
-   target_link_libraries(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_LIBRARIES} ${global_library_references})
-   target_link_libraries(static_${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_LIBRARIES} ${global_library_references})
-   target_link_libraries(${PROJECT_NAME} PRIVATE prop ${library_references} ${global_library_references})
+   target_link_libraries(${PROJECT_NAME} PRIVATE ${library_references} ${global_library_references})
+   set(static_library_references acme apex aqua audio)
+   list(TRANSFORM static_library_references PREPEND static_)
+   if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD")
+      list(APPEND static_library_references prop)
+   endif()
+   target_link_libraries(static_${PROJECT_NAME} PRIVATE ${static_library_references} ${global_library_references})
+
    target_link_options(${PROJECT_NAME} PRIVATE -Wl,-z,defs)
    # target_link_options(static_${PROJECT_NAME} PRIVATE --whole-archive)
 
@@ -99,6 +138,7 @@ target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_dire
 
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
+target_compile_definitions(static_${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
 
 
 

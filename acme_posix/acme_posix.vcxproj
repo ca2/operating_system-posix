@@ -1188,7 +1188,6 @@
     <ClInclude Include="internal.h" />
     <ClInclude Include="itemidlist.h" />
     <ClInclude Include="known_folder_struct.h" />
-    <ClInclude Include="mutex.h" />
     <ClInclude Include="nano_timer.h" />
     <ClInclude Include="node.h" />
     <ClInclude Include="acme_directory.h" />
@@ -1202,7 +1201,7 @@
     <ClInclude Include="port_forward.h" />
     <ClInclude Include="printer.h" />
     <ClInclude Include="print_job.h" />
-    <ClInclude Include="process.h" />
+    <ClInclude Include="process_process.h" />
     <ClInclude Include="process_data.h" />
     <ClInclude Include="registry.h" />
     <ClInclude Include="serial.h" />
@@ -1250,7 +1249,6 @@
     <ClCompile Include="lock.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="message_loop.cpp" />
-    <ClCompile Include="mutex.cpp" />
     <ClCompile Include="node.cpp" />
     <ClCompile Include="acme_path.cpp" />
     <ClCompile Include="console.cpp" />
@@ -1259,7 +1257,7 @@
     <ClCompile Include="parallelization.cpp" />
     <ClCompile Include="pipe.cpp" />
     <ClCompile Include="printer.cpp" />
-    <ClCompile Include="process.cpp" />
+    <ClCompile Include="process_process.cpp" />
     <ClCompile Include="registry.cpp" />
     <ClCompile Include="serial.cpp" />
     <ClCompile Include="shared_memory.cpp" />

@@ -30,7 +30,7 @@
 //#include "timo_output_plugin.h"
 //#include "timo_mixer.h"
 //#include "timo_sample_format.h"
-#include "audio/audio/wave/out.h"
+#include "audio/audio/wave/buffered_wave_out.h"
 
 #include <sys/audioio.h>
 
@@ -44,7 +44,7 @@ namespace multimedia
 
 
       class CLASS_DECL_AUDIO_SUNAUDIO sun_object :
-         virtual public ::wave::out
+         virtual public ::wave::buffered_wave_out
 
       {
       public:
@@ -54,8 +54,6 @@ namespace multimedia
          //struct sio_hdl *m_hdl;
          //int m_iSndioVolume = SIO_MAXVOL;
          //int m_bSndioPaused;
-         int m_iFrameByteCount;
-         int m_iBufferCount;
 
          //struct sun_object
          //{
@@ -65,37 +63,38 @@ namespace multimedia
          int m_ctlfd;
          audio_info_t m_audioinfo;
 
-         ::string m_strDevice;
    
          ::i64 m_llWrittenBytes;
          
          ::i64 m_iLastSecond;
+         bool m_bReportedNonzeroPlayback = false;
+         bool m_bReportedAudiblePlayback = false;
 
          sun_object();
          ~sun_object();
    
 
-         int sunaudio_open(int precision, ::u32 rate, unsigned char channels);
+         virtual int sunaudio_open(int precision, ::u32 rate, unsigned char channels);
 
-         int sunaudio_close();
+         virtual int sunaudio_close();
 
          void sunaudio_destroy();
 
-         int sunaudio_drain();
+         virtual int sunaudio_drain();
 
-         int sunaudio_flush();
+         virtual int sunaudio_flush();
 
-         memsize sunaudio_write(const void * data, memsize bytes);
+         virtual memsize sunaudio_write(const void * data, memsize bytes);
 
          const_char_pointer sunaudio_strerror(int error);
 
-         int sunaudio_pause();
+         virtual int sunaudio_pause();
 
-         int sunaudio_unpause();
+         virtual int sunaudio_unpause();
          
          //int sunaudio_wseek();
          
-         long sunaudio_avail();
+         virtual long sunaudio_avail();
 
 //int sndio_mixer_set_volume(int l, int r);
 //int sndio_mixer_get_volume(int *l, int *r);

@@ -12,22 +12,23 @@
 #include "acme/operating_system/summary.h"
 #include "acme/operating_system/shared_posix/c_errno.h"
 #include "acme/platform/node.h"
+#include "acme/operating_system/file.h"
 #include "acme/_operating_system.h"
 
 
 #include <ftw.h>
 
-#if defined(__APPLE__) || defined(__ANDROID__)
-
-char * get_current_dir_name();
-
-#endif
-
+//#if defined(__APPLE__) || defined(__ANDROID__) || defined(__SUNOS__)
+//
+//char * get_current_dir_name();
+//
+//#endif
+//
 
 #if defined(WINDOWS_DESKTOP)
 #include <Shlobj.h>
 #include <shellapi.h>
-#elif defined(__APPLE__)
+#elif defined(__APPLE__) || defined(__HAIKU__)
 #include <sys/stat.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -58,7 +59,11 @@ char * get_current_dir_name();
 #include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
-char * get_current_dir_name();
+//char * get_current_dir_name();
+#elif defined(__SUNOS__)
+#include <sys/stat.h>
+#include <dirent.h>
+#include <unistd.h>
 #endif
 
 
@@ -68,6 +73,43 @@ char * get_current_dir_name();
 #if defined(_DEBUG) && defined(NETBSD)
 //#define LOG_HERE
 #endif
+
+bool is_directory_entry(
+   const ::file::path & path,
+   const struct dirent * dp)
+{
+
+#if defined(__SUNOS__) || defined(__HAIKU__)
+
+   struct stat st{};
+
+   return ::stat(path, &st) == 0
+      && S_ISDIR(st.st_mode);
+
+#else
+
+   if(dp->d_type == DT_DIR)
+   {
+
+      return true;
+
+   }
+
+   if(dp->d_type != DT_UNKNOWN)
+   {
+
+      return false;
+
+   }
+
+   struct stat st{};
+
+   return ::stat(path, &st) == 0
+      && S_ISDIR(st.st_mode);
+
+#endif
+
+}
 
 
 namespace acme_posix
@@ -250,21 +292,21 @@ namespace acme_posix
 
 #endif
 
-      bool bIsDir = false;
+      bool bIsDir = is_directory_entry(path, dp);
 
-      if (dp->d_type == DT_UNKNOWN) {
+//      if (dp->d_type == DT_UNKNOWN) {
 
-         if (is(path)) {
+//         if (is(path)) {
 
-            bIsDir = true;
+//            bIsDir = true;
 
-         }
+//         }
 
-      } else if (dp->d_type & DT_DIR) {
+//      } else if (dp->d_type & DT_DIR) {
 
-         bIsDir = true;
+//         bIsDir = true;
 
-      }
+//      }
 
       if (bIsDir) {
 
@@ -384,11 +426,17 @@ namespace acme_posix
 
       dirent * dp;
 
-      ::file::path path;
+      ::file::path pathBase;
+      
+      pathBase = scopedstr;
 
       while ((dp = readdir(dirp)) != nullptr) {
+		  
+		  auto path = pathBase / dp->d_name;
 
-         if (dp->d_type & DT_DIR) {
+         //if (dp->d_type & DT_DIR) {
+         if(is_directory_entry(path, dp))
+         {
 
             if (eflag & ::file::e_flag_folder && !(eflag & ::file::e_flag_file)) {
 
@@ -572,21 +620,9 @@ namespace acme_posix
    ::file::path directory_system::current()
    {
 
-      auto pszCurrentDirName = get_current_dir_name();
+      auto pathCurrentDirectory = ::get_current_directory_path();
 
-      if (::is_null(pszCurrentDirName)) {
-
-         auto cerrno = c_errno();
-
-         auto estatus = cerrno.failed_estatus();
-
-         throw ::exception(estatus, "posix::directory_system::get_current");
-
-      }
-
-      string strCurrentDirName = ::string_from_strdup(pszCurrentDirName);
-
-      return strCurrentDirName;
+      return pathCurrentDirectory;
 
    }
 
@@ -706,36 +742,36 @@ namespace acme_posix
 } // namespace acme_posix
 
 
-#if defined(__APPLE__) || defined(__ANDROID__)
+//~ #if defined(__APPLE__) || defined(__ANDROID__) || defined(__SUNOS__)
 
 
-char * get_current_dir_name()
-{
+//~ char * get_current_dir_name()
+//~ {
 
-   auto size = pathconf(".", _PC_PATH_MAX);
+   //~ auto size = pathconf(".", _PC_PATH_MAX);
 
-   if (size <= 0) {
+   //~ if (size <= 0) {
 
-      size = PATH_MAX;
+      //~ size = PATH_MAX;
 
-   }
+   //~ }
 
-   char * buf = (char *) malloc(size + 1);
+   //~ char * buf = (char *) malloc(size + 1);
 
-   if (buf == nullptr) {
+   //~ if (buf == nullptr) {
 
-      return nullptr;
+      //~ return nullptr;
 
-   }
+   //~ }
 
-   auto ptr = getcwd(buf, (size_t)(size + 1));
+   //~ auto ptr = getcwd(buf, (size_t)(size + 1));
 
-   return ptr;
+   //~ return ptr;
 
-}
+//~ }
 
 
-#endif
+//~ #endif
 
 
 

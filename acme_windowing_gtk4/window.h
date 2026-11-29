@@ -129,7 +129,7 @@ bool m_bHasFocusCached;
             ~window() override;
 virtual ::gtk4::acme::windowing::windowing * gtk4_acme_windowing();
 
-            void create_window() override;
+            void create_window(::enum_parallelization eparallelization) override;
             void _create_window() override;
 
 
@@ -256,6 +256,7 @@ virtual void _on_focus_changed(bool bHasFocus);
             virtual void _on_simple_key_message(::user::e_key ekey, ::user::enum_message emesssage);
             virtual void _on_text_composition(const ::scoped_string & scopedstrText);
             void _on_windowing_close_window() override;
+            virtual gboolean _on_window_close_request(GtkWindow * pgtkwindow);
 
 
             virtual void _on_geometry_change();

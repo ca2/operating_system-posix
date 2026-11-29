@@ -21,6 +21,7 @@ namespace windowing_gtk3
       //array < concrete < ::i32_size > >         m_sizea;
 
       i32_size_array                               m_sizea;
+      void * m_pGtkPixbuf = nullptr;
 
 
       icon();
@@ -39,9 +40,9 @@ namespace windowing_gtk3
       void * get_os_data(const ::i32_size & size) const override;
 
 
-      virtual void load_matter(const ::scoped_string & scopedstrPath) override;
-      virtual void load_app_tray_icon(const ::scoped_string & scopedstrPath) override;
-      virtual void load_file(const ::scoped_string & scopedstrPath) override;
+      void set_matter(const ::scoped_string & scopedstrPath) override;
+      void set_app_tray_icon(const ::scoped_string & scopedstrPath) override;
+      void set_file(const ::payload & payloadFile) override;
 
 
       virtual ::image::image_pointer get_image(const ::i32_size & size) override;

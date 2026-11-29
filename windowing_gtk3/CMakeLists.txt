@@ -9,8 +9,8 @@ list(APPEND library_source
    _.h
    _factory.cpp
    #_library.h
-   buffer.cpp
-   buffer.h
+   #buffer.cpp
+   #buffer.h
    cursor.cpp
    cursor.h
    debug.cpp
@@ -18,6 +18,8 @@ list(APPEND library_source
    display.h
    #display_xrender.cpp
    enum_display_monitors.cpp
+   graphics.cpp
+   graphics.h
    platform.cpp
    platform.h
    icon.cpp
@@ -80,30 +82,56 @@ endif ()
 set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 
 
+
 if(${WIN32})
-   target_compile_options(${PROJECT_NAME} PRIVATE "/MD$<$<CONFIG:Debug>:d>")
-   target_link_options(${PROJECT_NAME} PRIVATE "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
-   target_link_options(${PROJECT_NAME} PRIVATE "/SUBSYSTEM:WINDOWS")
+
+
+   if(MSVC)
+
+
+      target_compile_options(${PROJECT_NAME} PRIVATE    "/MD$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/SUBSYSTEM:WINDOWS")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/bigobj")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   else()
+
+
+      target_link_options(${PROJECT_NAME} PRIVATE "-mwindows")
+      target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   endif()
+
+
    target_link_libraries(${PROJECT_NAME} PRIVATE ${library_references} ${global_library_references})
    #add_dependencies(${PROJECT_NAME} draw2d_gdiplus)
-elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
+elseif (${LINUX} OR ${__BSD__} OR ${__ANDROID__} OR ${__SUNOS__} OR ${__HAIKU__})
 
 
    #pkg_check_modules(${PROJECT_NAME}_PKGCONFIG xkbcommon x11 xrender xi xext libxxxstartupxxx-notification-1.0 wayland-client wayland-server wayland-cursor)
    list(APPEND extra_pkg_modules
       libstartup-notification-1.0
    )
+   
+   message("windowing_gtk3 \${APPINDICATOR_PKG_MODULE} is ${APPINDICATOR_PKG_MODULE}")
 
    pkg_check_modules(${PROJECT_NAME}_PKGCONFIG glib-2.0 gtk+-3.0 gdk-3.0 ${APPINDICATOR_PKG_MODULE} ${extra_pkg_modules})
 
 
    target_compile_options(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
    target_compile_options(static_${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
+   
+   message("windowing_gtk3 \${\${PROJECT_NAME}_PKGCONFIG_CFLAGS}} is ${${PROJECT_NAME}_PKGCONFIG_CFLAGS}")
 
    target_compile_options(${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)
    target_compile_options(static_${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)
    target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
 
+   message("windowing_gtk3 \${\${PROJECT_NAME}_PKGCONFIG_LDFLAGS}} is ${${PROJECT_NAME}_PKGCONFIG_LDFLAGS}")
 
    target_link_options(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_LDFLAGS})
    target_link_options(static_${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_LDFLAGS})
@@ -137,3 +165,12 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
 
 
 
+
+if(BUILD_TESTING)
+   add_executable(gtk3_input_dispatch_test test/input_dispatch.cpp)
+   target_compile_features(gtk3_input_dispatch_test PRIVATE cxx_std_20)
+   target_include_directories(gtk3_input_dispatch_test PRIVATE ${library_include_directories})
+   target_compile_options(gtk3_input_dispatch_test PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
+   target_link_libraries(gtk3_input_dispatch_test PRIVATE ${PROJECT_NAME} ${library_references} ${global_library_references} ${${PROJECT_NAME}_PKGCONFIG_LIBRARIES})
+   add_test(NAME gtk3_input_dispatch_test COMMAND gtk3_input_dispatch_test)
+endif()

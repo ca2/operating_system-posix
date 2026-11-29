@@ -27,6 +27,9 @@
 #include <stdio.h>
 #include <sys/ioctl.h>
 #include <unistd.h>
+#if defined(__SUNOS__)
+#include "sunaudio_streams.h"
+#endif
 
 
 //#include "timo_output_plugin.h"
@@ -39,9 +42,11 @@
 // static struct sio_hdl *m_hdl;
 // int cmus_sndio::m_iSndioVolume = SIO_MAXVOL;
 // int cmus_sndio::m_bSndioPaused;
+#if !defined(__SUNOS__)
 int get_global_audio_fd();
 void set_global_audio_fd(int iAudioFd);
 audio_info_t * get_global_initial_audio_info();
+#endif
 
 namespace multimedia
 {
@@ -55,6 +60,8 @@ namespace multimedia
    {
 	 m_fd = -1;
 	 m_ctlfd = -1;
+      m_llWrittenBytes = 0;
+      m_iLastSecond = -1;
 	m_strDevice = "/dev/audio";
 //      signal(SIGINT, cleanup);
 	//signal(SIGTERM, cleanup);
@@ -65,7 +72,7 @@ namespace multimedia
       
 sun_object::~sun_object()
 {
-   
+   sunaudio_close();
 }
    
 
@@ -106,6 +113,55 @@ int precision,
 	if (m_fd != -1)
 		return EEXIST;
 
+#if defined(__SUNOS__)
+   // illumos uses the Sun audio API; NetBSD's format and buffer ioctls
+   // below are not part of that interface. PCM is native-endian signed linear.
+   if ((precision != 8 && precision != 16 && precision != 32) || !rate || !channels)
+      return EINVAL;
+
+   m_fd = open(m_strDevice, O_WRONLY | O_NONBLOCK);
+   if (m_fd == -1)
+      return errno;
+
+   audio_info_t requested;
+   AUDIO_INITINFO(&requested);
+   requested.play.sample_rate = rate;
+   requested.play.channels = channels;
+   requested.play.precision = precision;
+   requested.play.encoding = AUDIO_ENCODING_LINEAR;
+   requested.play.pause = 1;
+
+   int error = 0;
+   if (ioctl(m_fd, AUDIO_SETINFO, &requested) == -1 ||
+       ioctl(m_fd, AUDIO_GETINFO, &m_audioinfo) == -1)
+      error = errno;
+   else if (m_audioinfo.play.sample_rate != rate ||
+            m_audioinfo.play.channels != channels ||
+            m_audioinfo.play.precision != precision ||
+            m_audioinfo.play.encoding != AUDIO_ENCODING_LINEAR)
+      error = ENOTSUP;
+
+   if (error)
+   {
+      close(m_fd);
+      m_fd = -1;
+      return error;
+   }
+   // open_ex supplies the application buffer size; there is no blocksize
+   // member in illumos audio_info_t.
+   m_llWrittenBytes = 0;
+   m_iLastSecond = -1;
+   m_bReportedNonzeroPlayback = false;
+   m_bReportedAudiblePlayback = false;
+   information() << "sunaudio opened device=" << m_strDevice
+      << " rate=" << m_audioinfo.play.sample_rate
+      << " channels=" << m_audioinfo.play.channels
+      << " precision=" << m_audioinfo.play.precision
+      << " gain=" << m_audioinfo.play.gain
+      << " muted=" << (int) m_audioinfo.output_muted
+      << " paused=" << (int) m_audioinfo.play.pause;
+   return 0;
+#else
 	struct aformat_sun
 	{
       bool bSigned;
@@ -299,7 +355,8 @@ int precision,
       
    }
    
-   m_audioinfo.blocksize = m_audioinfo.play.buffer_size / m_iBufferCountHint;
+   m_audioinfo.blocksize = minimum((int) m_audioinfo.play.buffer_size / m_iBufferCountHint,
+      m_iFrameCount * channels * (precision / 8));
    
    information() << "going to SETINFO with blocksize: " << m_audioinfo.blocksize;
    
@@ -331,34 +388,37 @@ int precision,
    informationf("total buffer size: %d", m_audioinfo.play.buffer_size);
    informationf("port: %d", m_audioinfo.play.port);
    informationf("block size: %d", m_audioinfo.blocksize);
-   m_iFrameByteCount = m_audioinfo.blocksize / (channels * precision/8);
+   m_iFrameCount = m_audioinfo.blocksize / (channels * precision/8);
 	m_llWrittenBytes = 0;
    return 0;
    
 error:
 	data = errno;
+   if (get_global_audio_fd() == m_fd)
+      set_global_audio_fd(-1);
    information() << "errno=" << (int) data;
 	close(m_fd);
 	m_fd = -1;
 	return data;
+#endif
 }
 
 int
 sun_object::sunaudio_close()
 {
-	////struct sun_object *self = to_sun_object(object);
-
-	if (m_fd == -1) {
+   if (m_fd != -1)
+   {
       sunaudio_flush();
-      
-    	if(ioctl(m_fd, AUDIO_SETINFO, get_global_initial_audio_info())==-1)
+#if !defined(__SUNOS__)
+      if (get_global_audio_fd() == m_fd)
       {
-         //goto error;
+         ioctl(m_fd, AUDIO_SETINFO, get_global_initial_audio_info());
+         set_global_audio_fd(-1);
       }
-		close(m_fd);
-      set_global_audio_fd(-1);
-		m_fd = -1;
-	}
+#endif
+      close(m_fd);
+      m_fd = -1;
+   }
    return 0;
 }
 
@@ -386,9 +446,13 @@ sun_object::sunaudio_flush()
 {
 	//struct sun_object *self = to_sun_object(object);
 
+#if defined(__SUNOS__)
+   return audio_sunaudio_flush_stream(m_fd);
+#else
 	if (ioctl(m_fd, AUDIO_FLUSH, NULL) == -1)
 		return errno;
 	return 0;
+#endif
 }
 
 
@@ -397,11 +461,17 @@ sun_object::sunaudio_flush()
       
       //informationf("sunaudio writing %lld bytes", bytes);
       
-      auto ssize = write(m_fd, data, bytes);
+      ssize_t ssize;
+      do
+      {
+         ssize = write(m_fd, data, bytes);
+      } while (ssize < 0 && errno == EINTR);
       
       if(ssize < 0)
       {
       
+         if (errno == EAGAIN)
+            return 0;
          int iError = -errno;
          
          informationf("SUNAUDIO WRITE FAILED with %d", iError);
@@ -411,6 +481,50 @@ sun_object::sunaudio_flush()
       }
       
       m_llWrittenBytes += ssize;
+
+#if defined(__SUNOS__)
+      if (!m_bReportedAudiblePlayback && ssize > 0 && m_audioinfo.play.precision == 16)
+      {
+         int peak = 0;
+         auto pcm = static_cast<const unsigned char *>(data);
+         for (ssize_t offset = 0; offset + 1 < ssize; offset += 2)
+         {
+            short sample;
+            memcpy(&sample, pcm + offset, sizeof(sample));
+            int magnitude = sample < 0 ? -(int)sample : (int)sample;
+            peak = maximum(peak, magnitude);
+         }
+         if ((!m_bReportedNonzeroPlayback && peak > 0) || peak >= 1024)
+            information() << "sunaudio PCM peak16=" << peak << " bytes=" << ssize
+               << " rate=" << m_audioinfo.play.sample_rate << " channels=" << m_audioinfo.play.channels;
+         if (peak >= 1024) m_bReportedAudiblePlayback = true;
+      }
+      if (!m_bReportedNonzeroPlayback && ssize > 0)
+      {
+         const auto samples = static_cast<const unsigned char *>(data);
+         for (ssize_t i = 0; i < ssize; ++i)
+         {
+            if (samples[i] == 0)
+               continue;
+            m_bReportedNonzeroPlayback = true;
+            audio_info_t status;
+            if (ioctl(m_fd, AUDIO_GETINFO, &status) == -1)
+            {
+               warning() << "sunaudio first nonzero write: AUDIO_GETINFO failed errno=" << errno;
+            }
+            else
+            {
+               information() << "sunaudio first nonzero write device=" << m_strDevice
+                  << " bytes=" << ssize << " gain=" << status.play.gain
+                  << " muted=" << (int) status.output_muted
+                  << " paused=" << (int) status.play.pause
+                  << " active=" << (int) status.play.active
+                  << " played_samples=" << status.play.samples;
+            }
+            break;
+         }
+      }
+#endif
       
       double dSeconds = m_llWrittenBytes * 8.0 /
        (double) (m_audioinfo.play.channels *
@@ -422,7 +536,7 @@ sun_object::sunaudio_flush()
       if(lNewSecond != m_iLastSecond)
       {
 
-         informationf("sunaudio write... (%0ds)", lNewSecond);
+         informationf("sunaudio write... (%llds)", (long long) lNewSecond);
          
          m_iLastSecond = lNewSecond;
          
@@ -501,8 +615,6 @@ int sun_object::sunaudio_pause()
 {
    audio_info_t audioinfo;
    AUDIO_INITINFO(&audioinfo);
-	if (ioctl(m_fd, AUDIO_GETINFO, &audioinfo) == -1)
-		return errno;
    audioinfo.play.pause = 1;
 	if (ioctl(m_fd, AUDIO_SETINFO, &audioinfo) == -1)
 		return errno;
@@ -518,8 +630,6 @@ int sun_object::sunaudio_unpause()
    
       audio_info_t audioinfo;
    AUDIO_INITINFO(&audioinfo);
-	if (ioctl(m_fd, AUDIO_GETINFO, &audioinfo) == -1)
-		return errno;
    audioinfo.play.pause = 0;
 	if (ioctl(m_fd, AUDIO_SETINFO, &audioinfo) == -1)
 		return errno;

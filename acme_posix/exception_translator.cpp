@@ -4,6 +4,7 @@
 //#define __XSI_VISIBLE 1
 //#endif
 #include "exception_translator.h"
+#include "acme/exception/call_stack.h"
 //#include "acme/exception/standard.h"
 //#include "acme/platform/sequencer.h"
 //#include "acme/user/user/conversation.h"
@@ -21,6 +22,8 @@
 #include "acme/operating_system/apple/standard_exception.h"
 #elif defined(__ANDROID__)
 #include "acme/operating_system/android/standard_exception.h"
+#elif defined(__SUNOS__)
+#include "acme/operating_system/sunos/standard_exception.h"
 #endif
 
 
@@ -53,19 +56,25 @@ namespace acme_posix
 
    void exception_translator::sigsegv_handler(int signal, siginfo_t *psiginfo, void *pc)
    {
+      call_stack_signal_handler_scope signalContext;
 
       sigset_t set;
       sigemptyset(&set);
       sigaddset(&set, SIGSEGV);
       pthread_sigmask(SIG_UNBLOCK, &set, nullptr);
 
+#if defined(__HAIKU__)
+      throw ::exception(error_segmentation_fault);
+#else
       throw standard_access_violation(signal, psiginfo, pc);
+#endif
 
    }
 
 
    void exception_translator::sigfpe_handler(int signal, siginfo_t *psiginfo, void *pc)
    {
+      call_stack_signal_handler_scope signalContext;
 
       //sigset_t set;
       //sigemptyset(&set);
@@ -81,6 +90,7 @@ namespace acme_posix
 
    void exception_translator::sigpipe_handler(int signal, siginfo_t *psiginfo, void *pc)
    {
+      call_stack_signal_handler_scope signalContext;
 
       //      sigset_t set;
       //      sigemptyset(&set);
@@ -143,6 +153,12 @@ namespace acme_posix
       zero(m_sig.m_saSeg);
 
       m_sig.m_saSeg.sa_flags = SA_SIGINFO;
+
+#if defined(__SUNOS__)
+      // GCC unwinding from a signal handler can itself fault on SunOS.
+      // Keep a second SIGSEGV from recursively throwing more exceptions.
+      m_sig.m_saSeg.sa_flags |= SA_RESETHAND;
+#endif
 
       m_sig.m_saSeg.sa_sigaction = &sigsegv_handler;
 

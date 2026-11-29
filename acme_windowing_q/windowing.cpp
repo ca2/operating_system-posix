@@ -14,6 +14,8 @@
 #include "acme/platform/system.h"
 #include <QImage>
 #include <QByteArray>
+#include <QThread>
+#include <exception>
 
 #include "acme/windowing/window.h"
 //#include <X11/Xatom.h>
@@ -21,6 +23,8 @@
 //#include <X11/XKBlib.h>
 //#include <X11/Xutil.h>
 #include <QTimer>
+
+#define DEEP_LOG_HERE 0
 
 
 namespace q
@@ -39,6 +43,7 @@ namespace q
          {
 
             m_pqapplication = nullptr;
+            m_bWindowingReady = false;
 
          }
 
@@ -86,7 +91,7 @@ namespace q
             // gdk_x11 does error handling?!?!?!
             //XSetErrorHandler(_c_XErrorHandler);
 
-            //g_pmutexX11 = ___new ::pointer < ::mutex >();
+            //g_pmutexX11 = ___new ::pointer < ::parallelization::mutex >();
 
 //      return ::success;
 
@@ -187,6 +192,76 @@ namespace q
          void windowing::user_send(const ::procedure & procedure)
          {
 
+            QApplication * papplication;
+
+            bool bWindowingReady;
+
+            {
+
+               std::lock_guard<std::mutex> lock(m_mutexWindowingReady);
+
+               papplication = m_pqapplication;
+
+               bWindowingReady = m_bWindowingReady;
+
+            }
+
+            if (papplication && QThread::currentThread() == papplication->thread())
+            {
+
+               procedure();
+
+               return;
+
+            }
+
+            if (!papplication && ::is_main_thread())
+            {
+
+               information() << "[qt.dispatch] synchronous call rejected on main thread because QApplication does not exist; windowing="
+                  << static_cast<const void *>(this);
+
+               throw ::exception(error_not_ready, "Qt windowing application does not exist");
+
+            }
+
+            if (!bWindowingReady || !papplication)
+            {
+
+               information() << "[qt.dispatch] synchronous call waiting for the Qt event loop; windowing="
+                  << static_cast<const void *>(this)
+                  << " application=" << static_cast<const void *>(papplication);
+
+               if (!m_happeningWindowingReady.wait(procedure.timeout()))
+               {
+
+                  information() << "[qt.dispatch] timed out waiting for the Qt event loop to become ready; windowing="
+                     << static_cast<const void *>(this);
+
+                  throw ::exception(error_timeout, "Timed out waiting for the Qt windowing event loop to become ready");
+
+               }
+
+               {
+
+                  std::lock_guard<std::mutex> lock(m_mutexWindowingReady);
+
+                  papplication = m_pqapplication;
+
+               }
+
+               if (!papplication)
+               {
+
+                  information() << "[qt.dispatch] synchronous call rejected because QApplication does not exist after wait; windowing="
+                     << static_cast<const void *>(this);
+
+                  throw ::exception(error_not_ready, "Qt windowing application does not exist");
+
+               }
+
+            }
+
             if (::is_main_thread()) {
 
                procedure();
@@ -202,16 +277,32 @@ namespace q
 
             auto pevent = allocateø manual_reset_happening();
 
-            user_post([procedure, pevent]
+#if DEEP_LOG_HERE >= 9
+            information() << "[qt.dispatch] synchronous call queued from thread "
+               << QThread::currentThreadId() << " timeout=" << procedure.timeout();
+#endif
+
+            user_post([this, procedure, pevent]
                       {
+
+#if DEEP_LOG_HERE >= 9
+                         information() << "[qt.dispatch] synchronous callback started on thread "
+                            << QThread::currentThreadId();
+#endif
 
                          procedure();
 
                          pevent->set_happening();
 
+#if DEEP_LOG_HERE >= 9
+                         information() << "[qt.dispatch] synchronous callback completed";
+#endif
+
                       });
 
             if (!pevent->wait(procedure.timeout())) {
+
+               information() << "[qt.dispatch] synchronous call timed out waiting for the Qt callback";
 
                throw ::exception(error_timeout);
                //pevent.release();
@@ -432,7 +523,19 @@ namespace q
 
             int argc = ::system()->get_argc();
 
-            m_pqapplication = ___new QApplication(argc, ::system()->get_args());
+            auto pqapplication = ___new QApplication(argc, ::system()->get_args());
+
+            {
+
+               std::lock_guard<std::mutex> lock(m_mutexWindowingReady);
+
+               m_pqapplication = pqapplication;
+
+            }
+
+            information() << "[qt.dispatch] QApplication created; windowing="
+               << static_cast<const void *>(this)
+               << " application=" << static_cast<const void *>(m_pqapplication);
 
             auto handleApplicationState = [this](Qt::ApplicationState state) ->void
             {
@@ -456,9 +559,35 @@ namespace q
             m_pqapplication->setQuitOnLastWindowClosed(false);
 
             // This executes immediately after the event loop starts
-            QTimer::singleShot(0, m_pqapplication, [this]() {
-                //qDebug() << "The event loop has officially started!";
-                   m_papplication->post_request(nullptr);
+            QTimer::singleShot(0, m_pqapplication, [this]()
+            {
+
+               std::vector<::procedure> procedurea;
+
+               {
+
+                  std::lock_guard<std::mutex> lock(m_mutexWindowingReady);
+
+                  m_bWindowingReady = true;
+
+                  procedurea.swap(m_procedureaAfterWindowingReady);
+
+               }
+
+               m_happeningWindowingReady.set_happening();
+
+               information() << "[qt.dispatch] Qt event loop ready; windowing="
+                  << static_cast<const void *>(this)
+                  << " application=" << static_cast<const void *>(m_pqapplication)
+                  << " deferredCallbacks=" << procedurea.size();
+
+               for (const auto & procedure : procedurea)
+               {
+
+                  user_post(procedure);
+
+               }
+
             });
             //on_application_activate();
 
@@ -530,26 +659,108 @@ namespace q
          void windowing::user_post(const ::procedure & procedure)
          {
 
-            // invoke on the main thread
-            QMetaObject::invokeMethod(
-               m_pqapplication,
-               [procedure]
+            QApplication * papplication;
+
+            bool bDeferred = false;
+
+            {
+
+               std::lock_guard<std::mutex> lock(m_mutexWindowingReady);
+
+               papplication = m_pqapplication;
+
+               if (!m_bWindowingReady || !m_pqapplication)
                {
+
+                  m_procedureaAfterWindowingReady.push_back(procedure);
+
+                  bDeferred = true;
+
+               }
+
+            }
+
+            if (bDeferred)
+            {
+
+               information() << "[qt.dispatch] queued call deferred until the Qt event loop is ready; windowing="
+                  << static_cast<const void *>(this)
+                  << " application=" << static_cast<const void *>(papplication);
+
+               return;
+
+            }
+
+            // invoke on the main thread
+            auto bAccepted = QMetaObject::invokeMethod(
+               papplication,
+               [this, procedure]
+               {
+
+#if DEEP_LOG_HERE >= 9
+                  information() << "[qt.dispatch] queued callback started on thread "
+                     << QThread::currentThreadId();
+#endif
 
                   try
                   {
 
                      procedure();
 
+#if DEEP_LOG_HERE >= 9
+                     information() << "[qt.dispatch] queued callback completed";
+#endif
+
+                  }
+                  catch (const ::exception & exception)
+                  {
+
+                     information() << "[qt.dispatch] queued callback threw ::exception: "
+                        << exception.get_message() << " details=" << exception.m_strDetails;
+
+                  }
+                  catch (const std::exception & exception)
+                  {
+
+                     information() << "[qt.dispatch] queued callback threw std::exception: "
+                        << exception.what();
+
                   }
                   catch (...)
                   {
+
+                     information() << "[qt.dispatch] queued callback threw an unknown exception";
 
                   }
 
                },
                Qt::QueuedConnection);
 
+#if DEEP_LOG_HERE >= 9
+            information() << "[qt.dispatch] Qt queued callback accepted=" << bAccepted
+               << " application=" << static_cast<const void *>(papplication)
+               << " windowing=" << static_cast<const void *>(this)
+               << " callerThread=" << QThread::currentThreadId();
+#else
+            if (!bAccepted)
+            {
+
+               warning() << "[qt.dispatch] Qt queued callback accepted=0"
+                  << " application=" << static_cast<const void *>(papplication)
+                  << " windowing=" << static_cast<const void *>(this)
+                  << " callerThread=" << QThread::currentThreadId();
+
+            }
+#endif
+
+
+         }
+
+
+         void windowing::post_after_windowing_ready(const ::procedure & procedure)
+         {
+
+            user_post(procedure);
 
          }
 
@@ -580,7 +791,7 @@ namespace q
 
             auto iScan = qimage32.bytesPerLine();
 
-            ppixmap->create_from_data(size, pimage32, iScan);
+            ppixmap->create_from_data(size, pimage32, iScan, true, ::e_flag_success);
 
             return ppixmap;
 

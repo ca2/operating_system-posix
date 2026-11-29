@@ -35,7 +35,9 @@
 #include <gtk/gtk.h>
 #include <glib.h>
 #include <gdk/gdkdisplay.h>
+#ifdef HAS_WAYLAND
 #include <gdk/gdkwayland.h>
+#endif
 #include <gdk/gdkx.h>
 
 #include <sys/stat.h>
@@ -49,6 +51,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <memory>
 
 void install_operating_system_default_signal_handlers();
 
@@ -144,9 +147,9 @@ cairo_surface_t * __cairo_create_image_argb32_surface(::memory & m, int w, int h
 
    auto data = (image32_t *) cairo_image_surface_get_data(psurface);
 
-   ::pixmap pixmap;
+   ::pixmap_t pixmap;
 
-   pixmap.initialize({w, h}, data, s);
+   pixmap.initialize_pixmap({w, h}, data, s);
 
    return pixmap.average_color();
 
@@ -636,13 +639,13 @@ namespace node_gtk3
 
       auto psystem = system();
 
-      if (psystem->application()->m_bGtkApp)
-      {
+      //~ if (psystem->application()->m_bGtkApp)
+      //~ {
 
-         //apex_application_run(psystem->m_strAppId, psystem->m_strProgName);
+         //~ //apex_application_run(psystem->m_strAppId, psystem->m_strProgName);
 
-      }
-      else
+      //~ }
+      //~ else
       {
 
          information() << "node_gtk3::system_main going to user_post";
@@ -1384,12 +1387,10 @@ namespace node_gtk3
 //   }
 //
 //
-//   string node::get_file_icon_path(const ::scoped_string & scopedstrPath, int iSize)
-//   {
-//
-//      return ::node_gtk3::g_get_file_icon_path(strPath, iSize);
-//
-//   }
+   string node::get_file_icon_path(const ::scoped_string & scopedstrPath, ::i32 iSize)
+   {
+      return ::platform::node::get_file_icon_path(scopedstrPath, iSize);
+   }
 //
 //
 //   string node::get_file_content_type(const ::scoped_string & scopedstrPath)
@@ -2319,6 +2320,7 @@ namespace node_gtk3
 //
 //   }
 
+#ifdef HAS_WAYLAND
 
    ::wl_display * node::get_wayland_display()
    {
@@ -2330,6 +2332,8 @@ namespace node_gtk3
       return pwldisplay;
 
    }
+   
+   #endif
 
 
    bool node::defer_windowing_post(const ::procedure & procedure)
@@ -2342,10 +2346,57 @@ namespace node_gtk3
    }
 
 
+   ::i32 node::os_launch_uri(const ::scoped_string &uri, char *errorBuffer, ::i32 errorBufferSize)
+   {
+      ::string target(uri);
+      char *scheme = g_uri_parse_scheme(target.c_str());
+      GFile *file = scheme ? g_file_new_for_uri(target.c_str())
+         : g_file_new_for_path(target.c_str());
+      g_free(scheme);
+      char *normalized = g_file_get_uri(file);
+      GError *error = nullptr;
+      bool launched = g_app_info_launch_default_for_uri(normalized, nullptr, &error);
+      char *local = g_file_get_path(file);
+      // Preserve the user's desktop association first. Only local text files
+      // fall back to an installed graphical editor; no association is changed.
+      if (!launched && local && ::string(local).case_insensitive_ends(".txt"))
+      {
+         for (auto editor : {"pluma", "geany", "gedit"})
+         {
+            char *program = g_find_program_in_path(editor);
+            if (!program) continue;
+            char *quoted = g_shell_quote(program);
+            ::string command = ::string(quoted) + " %f";
+            g_free(quoted); g_free(program);
+            g_clear_error(&error);
+            GAppInfo *app = g_app_info_create_from_commandline(command.c_str(), "Text Editor",
+               G_APP_INFO_CREATE_NONE, &error);
+            if (app)
+            {
+               GList files{};
+               files.data = file;
+               launched = g_app_info_launch(app, &files, nullptr, &error);
+               g_object_unref(app);
+            }
+            if (launched) break;
+         }
+      }
+      if (errorBuffer && errorBufferSize > 0)
+         snprintf(errorBuffer, errorBufferSize, "%s", launched ? "" :
+            (error ? error->message : "No application could open this file"));
+      g_clear_error(&error);
+      g_free(local); g_free(normalized); g_object_unref(file);
+      return launched ? 1 : 0;
+   }
+
    ::pointer<::input::input > node::create_input()
    {
 
+#ifdef __SUNOS__
+      auto & pfactory = ::system()->factory("input", "xinput");
+#else
       auto & pfactory = ::system()->factory("input", "libinput");
+#endif
 
       auto pinput = createø<::input::input>(pfactory);
 

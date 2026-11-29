@@ -11,14 +11,14 @@ list(APPEND library_source
         _.cpp
         _.h
         _factory.cpp
-        buffer.cpp
-        buffer.h
         cursor.cpp
         cursor.h
         debug.cpp
         display.cpp
         display.h
         display_xrender.cpp
+        graphics.cpp
+        graphics.h
         platform.cpp
         platform.h
         icon.cpp
@@ -72,12 +72,32 @@ set_target_properties(windowing_x11 PROPERTIES LINKER_LANGUAGE CXX)
 
 
 if(${WIN32})
-    target_compile_options(windowing_x11 PRIVATE "/MD$<$<CONFIG:Debug>:d>")
-    target_link_options(windowing_x11 PRIVATE "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
-    target_link_options(windowing_x11 PRIVATE "/SUBSYSTEM:WINDOWS")
-    target_link_libraries(windowing_x11 PRIVATE ${library_references} ${global_library_references})
+
+
+   if(MSVC)
+
+
+      target_compile_options(${PROJECT_NAME} PRIVATE    "/MD$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/SUBSYSTEM:WINDOWS")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/bigobj")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   else()
+
+
+      target_link_options(${PROJECT_NAME} PRIVATE "-mwindows")
+      target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   endif()
+
+
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${library_references} ${global_library_references})
     #add_dependencies(windowing_x11 draw2d_gdiplus)
-elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
+elseif (${LINUX} OR ${__BSD__} OR ${__ANDROID__} OR ${__SUNOS__} OR ${__HAIKU__})
 
 
     #list(APPEND extra_pkg_modules
@@ -87,7 +107,7 @@ elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
     #pkg_check_modules(${PROJECT_NAME}_PKGCONFIG x11 xrender xi xext libstartup-notification-1.0 ${extra_pkg_modules})
     pkg_check_modules(${PROJECT_NAME}_PKGCONFIG x11 xrender xi xext libstartup-notification-1.0)
 
-    target_compile_options(windowing_x11 PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)
+    target_compile_options(${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)
     target_compile_options(${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
     target_compile_options(static_${PROJECT_NAME} PRIVATE ${${PROJECT_NAME}_PKGCONFIG_CFLAGS})
 

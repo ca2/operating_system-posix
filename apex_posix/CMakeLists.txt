@@ -4,6 +4,11 @@ project(apex_posix CXX)
 
 message(STATUS "Project: ${PROJECT_NAME}")
 
+if(CMAKE_SYSTEM_NAME STREQUAL "SunOS" OR CMAKE_SYSTEM_NAME STREQUAL "Haiku")
+    # Application startup on these platforms requires the System V IPC factories.
+    set(INTERPROCESS_COMMUNICATION_SYSTEM_5 ON)
+endif()
+
 
 list(APPEND library_source
         _.h
@@ -54,8 +59,8 @@ if (${POSIX_SPAWN})
 
 
     list(APPEND library_source
-            posix_spawn/process.cpp
-            posix_spawn/process.h)
+            posix_spawn/process_process.cpp
+            posix_spawn/process_process.h)
 
 
 endif ()
@@ -108,14 +113,34 @@ set_target_properties(apex_posix PROPERTIES LINKER_LANGUAGE CXX)
 if(${WIN32})
 
 
-    target_compile_options(apex_posix PRIVATE "/MD$<$<CONFIG:Debug>:d>")
-    target_link_options(apex_posix PRIVATE "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
-    target_link_options(apex_posix PRIVATE "/SUBSYSTEM:WINDOWS")
-    target_link_libraries(apex_posix PRIVATE ${library_references} ${global_library_references})
+
+
+   if(MSVC)
+
+
+      target_compile_options(${PROJECT_NAME} PRIVATE    "/MD$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/SUBSYSTEM:WINDOWS")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/bigobj")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   else()
+
+
+      target_link_options(${PROJECT_NAME} PRIVATE "-mwindows")
+      target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   endif()
+
+
+    target_link_libraries(${PROJECT_NAME} PRIVATE ${library_references} ${global_library_references})
     add_dependencies(apex_posix draw2d_gdiplus)
 
 
-elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
+elseif (${LINUX} OR ${__BSD__} OR ${__ANDROID__} OR ${__SUNOS__} OR ${__HAIKU__})
 
    target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
    #set_target_properties(${PROJECT_NAME} PROPERTIES CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
@@ -132,6 +157,12 @@ elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
       message(STATUS "${PROJECT_NAME} PKGCONFIG_LDFLAGS is ${${PROJECT_NAME}_PKGCONFIG_LDFLAGS}")
 
    endif ()
+   
+   if(CMAKE_SYSTEM_NAME STREQUAL "SunOS")
+      list(APPEND library_references
+      socket)
+	endif()
+
 
    target_compile_options(${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)
    target_compile_options(static_${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-fpermissive ${EXTRA_CXX_TARGET_COMPILER_OPTIONS}>)

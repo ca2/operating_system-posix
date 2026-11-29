@@ -14,7 +14,7 @@
 //#ifdef FREEBSD
 //#define __XSI_VISIBLE 1
 //#endif
-#if defined(LINUX) || defined(__ANDROID__) || defined(__APPLE__) || defined(__BSD__)
+#if defined(LINUX) || defined(__ANDROID__) || defined(__APPLE__) || defined(__BSD__) || defined(__SUNOS__) || defined(__HAIKU__)
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
@@ -44,7 +44,7 @@ namespace acme_posix
 //
 //      //   m_pmutex = pparticle->node()->create_global_named_mutex(pparticle, false, strId);
 //
-//      //   //m_pmutex = //allocateø ::pointer < ::mutex >(pparticle, false, strId ADD_PARAM_SEC_ATTRS);
+//      //   //m_pmutex = //allocateø ::pointer < ::parallelization::mutex >(pparticle, false, strId ADD_PARAM_SEC_ATTRS);
 //
 //      //   //m_dwLastError = ::GetLastError();
 //
@@ -57,7 +57,7 @@ namespace acme_posix
 //      //   //try
 //      //   //{
 //
-//      //   //   m_pmutex = allocateø ::pointer < ::mutex >(pparticle, false, strId);
+//      //   //   m_pmutex = allocateø ::pointer < ::parallelization::mutex >(pparticle, false, strId);
 //
 //      //   //   m_dwLastError = ::GetLastError();
 //
@@ -123,6 +123,21 @@ namespace acme_posix
       {
 
          m_iLock = lockf(m_iFile, F_TLOCK, 0);
+
+         if (m_iLock < 0)
+         {
+            struct flock lockOwner = {};
+            lockOwner.l_type = F_WRLCK;
+            lockOwner.l_whence = SEEK_SET;
+            lockOwner.l_start = 0;
+            lockOwner.l_len = 0;
+            if (fcntl(m_iFile, F_GETLK, &lockOwner) == 0
+                && lockOwner.l_type != F_UNLCK && lockOwner.l_pid > 0)
+               pparticle->informationf("Application exclusivity conflict: running instance PID %ld, lock %s",
+                  static_cast<long>(lockOwner.l_pid), pszPath);
+            else
+               pparticle->informationf("Application exclusivity lock failed: owner PID unavailable, lock %s", pszPath);
+         }
 
          pparticle->informationf("exclusive::exlusive file %d lock %d", m_iFile, m_iLock);
 

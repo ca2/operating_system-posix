@@ -296,7 +296,9 @@ return FALSE;
 
             pwindow->_on_cairo_draw(widget, cr);
 
-            return FALSE;
+            // ca2 paints the complete window. GTK's default draw handler runs
+            // afterward and can replace it with the theme's transparent background.
+            return TRUE;
 
          }
 
@@ -375,6 +377,7 @@ return FALSE;
 
          window::window()
          {
+            m_pgtkwidget = nullptr;
             m_bGtkWindowMapped = false;
             //m_bLeftButtonDown = false;
             //m_psurface = nullptr;
@@ -501,12 +504,12 @@ return FALSE;
 //         }
 
 
-         void window::create_window()
+         void window::create_window(::enum_parallelization eparallelization)
          {
 
             get_display();
 
-            main_send([this]()
+            main_call(eparallelization, [this]()
             {
 
                          auto r = m_pacmeuserinteraction->get_rectangle();
@@ -673,6 +676,49 @@ return FALSE;
 
             m_pgtkwidget = gtk_window_new(GTK_WINDOW_TOPLEVEL);
 
+            // Match the desktop file name and StartupWMClass used by the launcher.
+            // Set this before realization so GNOME can identify Store-launched windows.
+            ::string strDesktopId = get_app()->m_strAppId;
+            strDesktopId.find_replace("/", ".");
+            strDesktopId.find_replace("_", "-");
+            gtk_window_set_wmclass(GTK_WINDOW(m_pgtkwidget),
+               strDesktopId.c_str(), strDesktopId.c_str());
+
+            auto strTitle = m_pacmeuserinteraction->get_window_text();
+            if (strTitle.is_empty())
+               strTitle = get_app()->m_strAppName;
+            gtk_window_set_title(GTK_WINDOW(m_pgtkwidget), strTitle.c_str());
+
+            auto pmaininteraction = get_app()->main_acme_user_interaction();
+            if (pmaininteraction && pmaininteraction != m_pacmeuserinteraction)
+            {
+
+               ::cast<::gtk3::acme::windowing::window> pmainwindow =
+                  pmaininteraction->acme_windowing_window();
+               if (pmainwindow && pmainwindow->m_pgtkwidget)
+               {
+
+                  auto piconlist = gtk_window_get_icon_list(GTK_WINDOW(pmainwindow->m_pgtkwidget));
+                  if (piconlist)
+                  {
+
+                     gtk_window_set_icon_list(GTK_WINDOW(m_pgtkwidget), piconlist);
+                     g_list_free(piconlist);
+
+                  }
+                  else
+                  {
+
+                     auto pszIconName = gtk_window_get_icon_name(GTK_WINDOW(pmainwindow->m_pgtkwidget));
+                     if (pszIconName)
+                        gtk_window_set_icon_name(GTK_WINDOW(m_pgtkwidget), pszIconName);
+
+                  }
+
+               }
+
+            }
+
             __refdbg_add_referer
 
             increment_reference_count();
@@ -686,6 +732,9 @@ return FALSE;
             }
 
             ::cast < ::gtk3::acme::windowing::windowing> pgtk3windowing  = system()->acme_windowing();
+
+            if (GTK_IS_APPLICATION(pgtk3windowing->m_pgtkapplication))
+               gtk_window_set_application(GTK_WINDOW(m_pgtkwidget), pgtk3windowing->m_pgtkapplication);
 
             pgtk3windowing->_set_window(GTK_WINDOW(m_pgtkwidget), this);
 
@@ -1352,7 +1401,7 @@ m_phappeningLastMouseUp = pevent;
 
                cairo_set_source_rgba(cr, 1.0, 1.0, 1.0, 1.0);
 
-               cairo_fill(cr);
+               cairo_paint(cr);
 
                return ;
 
@@ -1475,6 +1524,11 @@ m_phappeningLastMouseUp = pevent;
          void window::set_interface_client_size(const ::i32_size & sizeWindow) // set_size
          {
 
+            if (sizeWindow.cx <= 0 || sizeWindow.cy <= 0)
+            {
+               return;
+            }
+
             m_sizeWindow = sizeWindow;
 
             // if (!m_pcairosurface)
@@ -1484,17 +1538,15 @@ m_phappeningLastMouseUp = pevent;
             //
             // }
 
-            i32_rectangle r;
-
-            r = m_pacmeuserinteraction->get_client_rectangle();
+            m_pacmeuserinteraction->on_window_size(sizeWindow);
 
             //auto pgdkdisplay = m_pdisplay->m_pgdkdisplay;
 
             auto window = m_pgtkwidget;
 
-            auto w = r.width();
+            auto w = sizeWindow.cx;
 
-            auto h = r.height();
+            auto h = sizeWindow.cy;
 
             nano()->graphics();
 
@@ -1907,16 +1959,19 @@ m_phappeningLastMouseUp = pevent;
 
             __check_refdbg
 
-            if (GTK_IS_POPOVER(m_pgtkwidget))
+            auto widget = m_pgtkwidget;
+            m_pgtkwidget = nullptr;
+            m_bGtkWindowMapped = false;
+            if (GTK_IS_POPOVER(widget))
             {
 
-               gtk_widget_unparent(GTK_WIDGET(m_pgtkwidget));
+               gtk_widget_unparent(GTK_WIDGET(widget));
 
             }
-            else if (GTK_IS_WINDOW(m_pgtkwidget))
+            else if (GTK_IS_WINDOW(widget))
             {
 
-               gtk_widget_destroy(GTK_WIDGET(m_pgtkwidget));
+               gtk_widget_destroy(GTK_WIDGET(widget));
 
             }
 
@@ -2539,6 +2594,30 @@ m_phappeningLastMouseUp = pevent;
          void window::show_window(::user_interface::enum_show_window eshowwindow)
          {
 
+            // Creation is asynchronous, including when display() is called by
+            // a GTK click callback (e.g. Details). Queue show behind creation.
+            ::pointer<window> hold = this;
+            main_post([this, hold, eshowwindow]()
+            {
+
+               if (!m_pgtkwidget)
+                  return;
+
+               if (eshowwindow == ::user_interface::e_show_window_hide)
+               {
+
+                  gtk_widget_hide(m_pgtkwidget);
+
+               }
+               else
+               {
+
+                  gtk_widget_show_all(m_pgtkwidget);
+                  gtk_window_present(GTK_WINDOW(m_pgtkwidget));
+
+               }
+
+            });
 
          }
 

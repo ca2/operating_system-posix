@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "aura_posix/clipboard_data.h"
 #include <gtk/gtk.h>
+#include "aura/graphics/draw2d/draw2d.h"
 #include "aura/graphics/image/image.h"
 //#include "aura/graphics/image/_image.h"
 
@@ -35,6 +36,7 @@ void clipboard_targets_func(GtkClipboard *clipboard, GdkAtom *atoms, gint n_atom
 
 }
 
+
 void clipboard_image_received_func(GtkClipboard * clipboard, GdkPixbuf * pixbuf,	gpointer data)
 {
 
@@ -62,25 +64,25 @@ void clipboard_image_received_func(GtkClipboard * clipboard, GdkPixbuf * pixbuf,
 
       int iSrcScan = gdk_pixbuf_get_rowstride(pixbuf);
 
-      pdata->m_pimage->create_as_descriptor({w, h});
+      pdata->m_pimage->create_as_descriptor({w, h}, pdata->draw2d()->main_draw2d_domain());
 
       if(pdata->m_pimage)
       {
 
-         pdata->m_pimage->map();
+         auto ppixmapDataImage = pdata->m_pimage->map();
 
          //::copy_image32_swap_red_blue(
-            pdata->m_pimage->image32()->copy_swap_red_blue(
-            pdata->m_pimage->width(),
-            pdata->m_pimage->height(),
-            pdata->m_pimage->scan_size(),
+            ppixmapDataImage->m_pimage32->copy_swap_red_blue(
+            ppixmapDataImage->m_size.cx,
+            ppixmapDataImage->m_size.cy,
+            ppixmapDataImage->m_iScan,
             pimage32Src,
             iSrcScan);
 
          if(!bHasAlpha)
          {
 
-            pdata->m_pimage->fill_channel(255, ::color::e_channel_opacity);
+            ppixmapDataImage->fill_channel(255, ::color::e_channel_opacity);
 
          }
 
@@ -98,7 +100,15 @@ void clipboard_received_func(GtkClipboard * clipboard, GtkSelectionData * select
 
    clipboard_data * pdata = (clipboard_data *) data;
 
-   string str = (const_char_pointer )gtk_selection_data_get_data(selection_data);
+   auto length = gtk_selection_data_get_length(selection_data);
+   auto bytes = gtk_selection_data_get_data(selection_data);
+   if (length <= 0 || !bytes)
+   {
+      pdata->m_eclipboard = e_clipboard_error;
+      pdata->m_happening.set_happening();
+      return;
+   }
+   string str((const_char_pointer)bytes, length);
 
    string_array_base stra;
 
@@ -256,6 +266,8 @@ gboolean clipboard_callback(gpointer data)
    }
    else if(pdata->m_eclipboard == e_clipboard_set_patha)
    {
+      // The caller may have timed out; retain the callback data through signalling.
+      ::pointer<clipboard_data> keepAlive = pdata;
 
       //_source = _fileCopy.Uri;
       //     _action = _radioMove.Active ? "cut" : "copy";
@@ -270,7 +282,11 @@ gboolean clipboard_callback(gpointer data)
       entrya[1].flags = 0;
       entrya[1].info = 1;
 
-      gtk_clipboard_set_with_data(clipboard, entrya, 2, &clipboard_get_func, &clipboard_clear_func, pdata);
+      if (!gtk_clipboard_set_with_data(clipboard, entrya, 2, &clipboard_get_func, &clipboard_clear_func, pdata))
+      {
+         pdata->m_eclipboard = e_clipboard_error;
+         ::release(pdata); // No clipboard ownership was established.
+      }
 
       pdata->m_happening.set_happening();
 

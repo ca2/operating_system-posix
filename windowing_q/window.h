@@ -95,7 +95,7 @@ namespace windowing_q
       //XSyncValue                                   m_xsyncvalueNetWmSync;
       //XSyncValue                                   m_xsyncvalueNetWmSyncPending;
       ////static oswindow_dataptra *                 s_pdataptra;
-      //static::pointer< ::mutex >                 s_pmutex;
+      //static::pointer< ::parallelization::mutex >                 s_pmutex;
       //bool                                         m_bNetWmStateHidden;
       //bool                                         m_bNetWmStateMaximized;
       //bool                                         m_bNetWmStateFocused;
@@ -139,7 +139,7 @@ void on_initialize_particle() override;
          //virtual void _on_cairo_draw(GtkWidget *widget, cairo_t *cr);
       //void create_window(::windowing::window * pimpl) override;
 
-      void create_window() override;
+      void create_window(::enum_parallelization eparallelization) override;
 
 
          void _create_window() override;
@@ -157,6 +157,7 @@ void on_initialize_particle() override;
       void _on_qimage_draw(QImage * pqimage) override;
       void _on_reposition(int x, int y) override;
       void _on_size(int cx, int cy) override;
+      void _on_show(bool bShow) override;
 
 
       void _on_key_press(QKeyEvent * pevent) override;
@@ -269,6 +270,7 @@ void on_initialize_particle() override;
 
 
       virtual bool set_icon(::image::image *pimage);
+      void set_icon(::windowing::icon * picon) override;
 
       //virtual int x_change_property(Atom property, Atom type, int format, int mode, const unsigned char * data, int nelements);
 

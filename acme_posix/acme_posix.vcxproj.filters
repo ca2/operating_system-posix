@@ -68,9 +68,6 @@
     <ClInclude Include="file_find.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="mutex.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
     <ClInclude Include="path.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -173,7 +170,7 @@
     <ClInclude Include="printer.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="process.h">
+    <ClInclude Include="process_process.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="process_data.h">
@@ -256,9 +253,6 @@
     <ClCompile Include="callstack.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="mutex.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
     <ClCompile Include="list_serial_ports.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
@@ -331,7 +325,7 @@
     <ClCompile Include="printer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="process.cpp">
+    <ClCompile Include="process_process.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="simple_app.cpp">

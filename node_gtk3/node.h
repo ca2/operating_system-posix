@@ -99,7 +99,7 @@ namespace node_gtk3
 
       //void enable_wallpaper_change_notification() override;
 
-      //string get_file_icon_path(const ::scoped_string & scopedstrPath, int iSize) override;
+      string get_file_icon_path(const ::scoped_string & scopedstrPath, ::i32 iSize) override;
 
       //string get_file_content_type(const ::scoped_string & scopedstrPath) override;
 
@@ -138,14 +138,15 @@ namespace node_gtk3
       //::e_status _allocate_Display_and_connection() override;
 
       //void _on_gtk_init() override;
-
+#ifdef HAS_WAYLAND
       ::wl_display * get_wayland_display() override;
-
+#endif
 
       bool defer_windowing_post(const ::procedure & procedure) override;
 
 
       ::pointer < ::input::input > create_input() override;
+      ::i32 os_launch_uri(const ::scoped_string &uri, char *errorBuffer, ::i32 errorBufferSize) override;
 
 
       void launch_app_by_app_id(const ::scoped_string & scopedstrAppId, bool bSingleExecutableVersion) override;

@@ -262,7 +262,7 @@ void windowing::each_window(const ::function < void(::acme::windowing::window*) 
             // gdk_x11 does error handling?!?!?!
             //XSetErrorHandler(_c_XErrorHandler);
 
-            //g_pmutexX11 = ___new ::pointer < ::mutex >();
+            //g_pmutexX11 = ___new ::pointer < ::parallelization::mutex >();
 
             //return ::success;
 
@@ -306,6 +306,59 @@ void windowing::each_window(const ::function < void(::acme::windowing::window*) 
          //    return nullptr;
          //
          // }
+
+
+         ::string windowing::file_icon_path(const ::scoped_string & scopedstrPath, ::i32 iSize)
+         {
+            string strPath(scopedstrPath);
+            auto pstrIconPath = std::make_shared < string >();
+            user_send([strPath, iSize, pstrIconPath]()
+            {
+               auto pfile = g_file_new_for_path(strPath.c_str());
+               if (!pfile) return;
+               auto pinfo = g_file_query_info(pfile, G_FILE_ATTRIBUTE_STANDARD_ICON,
+                  G_FILE_QUERY_INFO_NONE, nullptr, nullptr);
+               GIcon * picon = pinfo ? g_file_info_get_icon(pinfo) : nullptr;
+               GIcon * pfallback = nullptr;
+               if (!picon)
+               {
+                  // Virtual files have no local inode. Guess the type from their name.
+                  auto pszType = g_content_type_guess(strPath.c_str(), nullptr, 0, nullptr);
+                  pfallback = pszType ? g_content_type_get_icon(pszType) : nullptr;
+                  g_free(pszType);
+                  picon = pfallback;
+               }
+               if (picon && G_IS_FILE_ICON(picon))
+               {
+                  auto pszPath = g_file_get_path(g_file_icon_get_file(G_FILE_ICON(picon)));
+                  if (pszPath) *pstrIconPath = pszPath;
+                  g_free(pszPath);
+               }
+               else if (picon)
+               {
+                  auto pdisplay = gdk_display_get_default();
+                  auto ptheme = pdisplay ? gtk_icon_theme_get_for_display(pdisplay) : nullptr;
+                  auto ppaintable = ptheme ? gtk_icon_theme_lookup_by_gicon(ptheme, picon,
+                     iSize, 1, GTK_TEXT_DIR_NONE, (GtkIconLookupFlags)0) : nullptr;
+                  if (ppaintable)
+                  {
+                     auto pgfile = gtk_icon_paintable_get_file(ppaintable);
+                     if (pgfile)
+                     {
+                        auto pszPath = g_file_get_path(pgfile);
+                        if (pszPath) *pstrIconPath = pszPath;
+                        g_free(pszPath);
+                        g_object_unref(pgfile);
+                     }
+                     g_object_unref(ppaintable);
+                  }
+               }
+               if (pfallback) g_object_unref(pfallback);
+               if (pinfo) g_object_unref(pinfo);
+               g_object_unref(pfile);
+            });
+            return *pstrIconPath;
+         }
 
 
          bool windowing::is_branch_current() const
@@ -626,8 +679,6 @@ void windowing::each_window(const ::function < void(::acme::windowing::window*) 
          void windowing::run()
          {
 
-            m_papplication->prepare_application();
-
              //int main(void) {
                  //int jid = jail_getid(".");
                  //if (jid < 0) {
@@ -896,15 +947,6 @@ void windowing::each_window(const ::function < void(::acme::windowing::window*) 
 
             ::information() << "gtk4::acme::windowing::windowing::_on_startup_gtk_application";
 
-            if (m_callbackOnStartupGtkApplication)
-            {
-
-               m_callbackOnStartupGtkApplication();
-
-               return;
-
-            }
-
             if (!m_bIsGtkApplicationHeld)
             {
 
@@ -913,6 +955,33 @@ void windowing::each_window(const ::function < void(::acme::windowing::window*) 
                g_application_hold(G_APPLICATION(m_pgtkapplication));
 
             }
+
+            // Only the primary GTK instance emits startup. Starting the worker
+            // before g_application_run() lets a forwarded launch destroy its
+            // display while the worker is still creating the main window.
+            // Preparation sends synchronously to the application thread, which
+            // may already be waiting for GTK to create its window. Keep GTK's
+            // event loop free to service that request while preparation runs.
+            m_papplication->post([this]()
+            {
+
+               m_papplication->prepare_application();
+
+               // Preserve preparation-before-startup ordering and run the
+               // continuation on the GTK thread, as before.
+               main_post([this]()
+               {
+
+                  if (m_callbackOnStartupGtkApplication)
+                  {
+
+                     m_callbackOnStartupGtkApplication();
+
+                  }
+
+               });
+
+            });
 
          }
 

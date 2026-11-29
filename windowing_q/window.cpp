@@ -46,7 +46,11 @@
 #include "aura/graphics/graphics/buffer_item.h"
 #include "aura/graphics/image/context.h"
 #include "aura/graphics/image/drawing.h"
+#include "aura/windowing/icon.h"
+#include <QIcon>
+#include <QGuiApplication>
 #include "aura/platform/application.h"
+#include "apex/gpu/approach.h"
 //#include "windowing_system_wayland/xfree86_key.h"
 #include "acme_windowing_q/q_5_and_6.h"
 
@@ -280,6 +284,34 @@ namespace windowing_q
          // puserinteraction->set_need_redraw();
          //
          // puserinteraction->post_redraw();
+
+      }
+
+   }
+
+
+   void window::_on_show(bool bShow)
+   {
+
+      bool bWasVisible = m_bVisible.load(std::memory_order_relaxed);
+
+      ::q::acme::windowing::window::_on_show(bShow);
+
+      if (!bShow && bWasVisible)
+      {
+
+         ::cast < ::user::interaction > puserinteraction = m_pacmeuserinteraction;
+
+         if (puserinteraction
+            && (puserinteraction->m_ewindowflag & e_window_flag_arbitrary_positioning)
+            && puserinteraction->const_layout().sketch().is_screen_visible()
+            && !puserinteraction->has_finishing_flag()
+            && !puserinteraction->has_destroying_flag())
+         {
+
+            puserinteraction->post_message(::user::e_message_close);
+
+         }
 
       }
 
@@ -1017,12 +1049,19 @@ namespace windowing_q
 
       auto pitem = pbuffer->get_screen_item();
 
+      if (!pitem)
+      {
+
+         return;
+
+      }
+
       _synchronous_lock slImage(pitem->m_pmutex, DEFAULT_SYNCHRONOUS_LOCK_SUFFIX);
 
       if (pitem && pitem->m_pimageBufferItem)
       {
 
-         auto ppixmapImageBufferItem = pitem->m_pimageBufferItem->map();
+         auto ppixmapImageBufferItem = pitem->m_pimageBufferItem->map(::image::e_map_read_only);
 
          if (pitem->m_pimageBufferItem.ok())
          {
@@ -1059,7 +1098,8 @@ namespace windowing_q
 
             pimageTarget->copy({w, h}, iTargetScan, pimage32BufferItem, iSourceScan);
 
-            pbuffer->on_end_draw();
+            // The rendering thread has already completed and swapped this frame.
+            // Painting must not swap buffers again while holding the screen lock.
 
          }
 
@@ -1069,10 +1109,10 @@ namespace windowing_q
 
 
    //void window::create_window(::windowing::window * pimpl)
-   void window::create_window()
+   void window::create_window(::enum_parallelization eparallelization)
    {
 
-      ::windowing::window::create_window();
+      ::windowing::window::create_window(eparallelization);
 
       // main_send([this]()
       // {
@@ -1195,6 +1235,12 @@ namespace windowing_q
 
          m_sizeWindow.cy = cy;
 
+         // Wayland resolves the taskbar icon through the desktop-file app id.
+         // Set it before Qt creates the native surface.
+         auto strDesktopId = application()->m_strAppId;
+         strDesktopId.replace_with(".", "/");
+         QGuiApplication::setDesktopFileName(QString::fromUtf8(strDesktopId.c_str()));
+
          ::q::acme::windowing::window::_create_window();
 
          m_pqwidget->move(x, y);
@@ -1230,6 +1276,17 @@ namespace windowing_q
          {
             puserinteraction->const_layout().window().display() = e_display_none;
          }
+
+      }
+
+      ::cast < ::user::interaction > puserinteraction = m_pacmeuserinteraction;
+
+      if (bOk && puserinteraction && puserinteraction->is_graphical() && m_papplication->is_using_gpu())
+      {
+
+         auto pgpuapproach = m_papplication->get_gpu_approach();
+
+         pgpuapproach->gpu_on_create_window(this);
 
       }
 
@@ -1733,7 +1790,7 @@ namespace windowing_q
    //   osptra *window::s_pdataptra = nullptr;
    //
    //
-   //   ::pointer< ::mutex >window::s_pmutex = nullptr;
+   //   ::pointer< ::parallelization::mutex >window::s_pmutex = nullptr;
 
 
    //   int oswindow_find_message_only_window(::windowing::window *pimpl)
@@ -2051,6 +2108,32 @@ namespace windowing_q
    //      return XChangeProperty(Display(), Window(), property, type, format, mode, data, nelements);
    //
    //   }
+
+
+   void window::set_icon(::windowing::icon * picon)
+   {
+
+      ::windowing::window::set_icon(picon);
+
+      if (!picon)
+         return;
+
+      auto pimage = picon->get_image({64, 64});
+      if (pimage.nok())
+         return;
+
+      auto pixels = pimage->map(::image::e_map_read_only);
+      QImage image((const uchar *)pixels->image32(), pimage->width(),
+         pimage->height(), pixels->m_iScan, QImage::Format_ARGB32_Premultiplied);
+      // Own the pixels before the mapping lease ends and the UI call is queued.
+      auto imageIcon = image.copy();
+      main_post([this, imageIcon]()
+      {
+         if (m_pqwidget)
+            m_pqwidget->setWindowIcon(QIcon(QPixmap::fromImage(imageIcon)));
+      });
+
+   }
 
 
    bool window::set_icon(::image::image* pimage)

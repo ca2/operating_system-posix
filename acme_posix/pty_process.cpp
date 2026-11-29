@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <poll.h>
+#include <string_view>
 
 #include <unistd.h>
 #include <errno.h>
@@ -65,7 +66,6 @@ pty_process::pty_process()
    strMarker = "__command_done_" + mathematics()->random_alphanumeric(32) + "__";
 
    m_straMarker.add(strMarker);
-   m_straMarkerEcho.add("");
    m_straCommands.add("");
 
    m_strMarker = strMarker;
@@ -122,18 +122,17 @@ pty_process& pty_process::operator=(pty_process&& other) noexcept
 void pty_process::add_command_line(const ::scoped_string & scopedstrCommandLine)
 {
 
-   ::string strMarker;
+   auto strToken = mathematics()->random_alphanumeric(32);
+   ::string strCommand(scopedstrCommandLine);
+   strCommand.replace_with("'\\''", "'");
+   // Send one input line even when the script contains literal newlines.
+   strCommand.replace_with("'$'\\n''", "\n");
 
-   strMarker = "__command_done_" + mathematics()->random_alphanumeric(32) + "__";
-
-   ::string strMarkerEcho;
-
-   strMarkerEcho = "; echo \"" + strMarker + "\"";
-
-   m_straMarker.add(strMarker);
-   m_straMarkerEcho.add(strMarkerEcho);
-   m_straCommands.add(scopedstrCommandLine);
-
+   // The full marker exists only in the output of printf, even with terminal echo on.
+   m_straMarker.add("__command_done_" + strToken + "__");
+   m_straCommands.add("eval '" + strCommand +
+      "'; __exit_status=$?; printf '%s%s__' '__command_done_' '" +
+      strToken + "'; (exit \"$__exit_status\")");
 }
 
 
@@ -810,90 +809,85 @@ void pty_process::run()
 
    begin_terminal_bridge();
 
-   //::memory captured;
-   //bool sent_commands = false;
+   ::string strPendingInput;
+   memsize iWritten = 0;
+   bool bExitQueued = false;
 
-   while (true)
+   while (is_running())
    {
-      // struct pollfd pfd{};
-      // pfd.fd = proc.fd();
-      // pfd.events = POLLIN | POLLHUP;
-      //
-      // int pr = poll(&pfd, 1, 500);
-      // if (pr == -1) {
-      //    if (errno == EINTR) continue;
-      //    throw ::exception(error_failed, "poll");
-      //    break;
-      // }
-      //
-      // if (pr == 0) {
-      //    continue;
-      // }
-      //
-      // if (pfd.revents & POLLIN) {
       poll_read_stdout();
-         // auto chunk = proc.read_available();
-         // if (chunk.has_data()) {
-         //    captured += chunk;
-         //    fwrite(chunk.data(), 1, chunk.size(), stdout);
-         //    //std::cout << chunk << std::flush;
-         // }
 
-     //    if (!sent_commands) {
-
-      if (m_strMarkerEcho.is_empty()
-         && m_strMarker.is_empty())
+      if (strPendingInput.is_empty() && m_strMarker.is_empty() && !bExitQueued)
       {
-
          if (m_iCurrentCommand < m_straCommands.size())
          {
-
-            m_strCommand = m_straCommands[m_iCurrentCommand];
-
-            m_strMarkerEcho = m_straMarkerEcho[m_iCurrentCommand];
-
             m_strMarker = m_straMarker[m_iCurrentCommand];
-
-         //      m_iCurrentCommand++;
-
-            //auto pszCommand = m_strCommand.c_str();
-            //auto pszMarkerEcho = m_strMarkerEcho.c_str();
-            //auto pszMarker = m_strMarker.c_str();
-
-            ::string strOutputCommand = m_strCommand + m_strMarkerEcho + "\n";
-
-            //auto pszOutputCommand = strOutputCommand.c_str();
-
-               //str.find_replace("!", "\\!");
-            write_input(strOutputCommand);
-
+            strPendingInput = m_straCommands[m_iCurrentCommand] + "\n";
          }
-       //     sent_commands = true;
+         else if (m_straCommands.size() > 1)
+         {
+            strPendingInput = "exit $?\n";
+            bExitQueued = true;
+         }
       }
 
-      poll_write_stdin();
-
-      //}
-      //
-      // if (pfd.revents & POLLHUP) {
-      //    break;
-      // }
-      //
-      if (!is_running())
+      if (strPendingInput.has_character())
       {
+         auto n = write_input(strPendingInput.data() + iWritten, strPendingInput.size() - iWritten);
 
-         break;
+         if (n > 0)
+         {
+            iWritten += n;
+            if (iWritten == strPendingInput.size())
+            {
+               strPendingInput.clear();
+               iWritten = 0;
+            }
+         }
+         else if (n < 0 && errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
+         {
+            if (errno == EIO && !is_running())
+            {
+               break;
+            }
 
+            end_terminal_bridge();
+            throw ::exception(error_failed, "Could not send command to the inner shell");
+         }
       }
 
+      if (strPendingInput.is_empty() && !bExitQueued)
+      {
+         poll_write_stdin();
+      }
+      else
+      {
+         // Avoid spinning while a nonblocking write or shell exit is pending.
+         pollfd pfd{m_ptyMaster, POLLIN, 0};
+         if (strPendingInput.has_character())
+         {
+            pfd.events |= POLLOUT;
+         }
+         poll(&pfd, 1, 10);
+      }
    }
 
    poll_read_stdout();
+   if (m_strPendingCommandEcho.has_character() && !m_bDiscardingCommandEcho)
+   {
+      process_child_stdout(m_strPendingCommandEcho.data(), m_strPendingCommandEcho.size());
+   }
+   m_strPendingCommandEcho.clear();
+   m_bDiscardingCommandEcho = false;
+   m_bOutputOnCurrentLine = false;
+
+   if (m_memoryBuffer.has_data())
+   {
+      on_child_stdout(m_memoryBuffer.data(), m_memoryBuffer.size());
+      m_memoryBuffer.clear();
+   }
 
    end_terminal_bridge();
-   // Final drain
-   //captured += read_available();
-
    m_iExitCode = wait(true);
 
 }
@@ -901,161 +895,121 @@ void pty_process::run()
 
 void pty_process::on_child_raw_stdout(const void * p, memsize s)
 {
+   m_strPendingCommandEcho.append(static_cast<const char *>(p), s);
+   std::string_view output(m_strPendingCommandEcho.data(), m_strPendingCommandEcho.size());
 
-   auto psz = (const char*)p;
+   auto show = [this](std::string_view visible)
+   {
+      if (!visible.empty())
+      {
+         process_child_stdout(visible.data(), visible.size());
+         m_bOutputOnCurrentLine = visible.back() != '\n';
+      }
+   };
+
+   while (!output.empty())
+   {
+      if (m_bDiscardingCommandEcho)
+      {
+         const auto newline = output.find('\n');
+         if (newline == std::string_view::npos)
+         {
+            // Keep a trailing CR in case the next read starts with LF.
+            output.remove_prefix(output.size() - (output.back() == '\r' ? 1 : 0));
+            break;
+         }
+
+         if (m_bOutputOnCurrentLine)
+         {
+            const auto ending = newline > 0 && output[newline - 1] == '\r' ? newline - 1 : newline;
+            show(output.substr(ending, newline - ending + 1));
+         }
+         output.remove_prefix(newline + 1);
+         m_bDiscardingCommandEcho = false;
+         continue;
+      }
+
+      // A shell prompt can precede the echo. Match the queued text before
+      // parsing completion markers, which can also occur within the echo.
+      auto match = output.size();
+      bool complete = false;
+      for (const auto & command : m_straCommands)
+      {
+         if (command.is_empty())
+         {
+            continue;
+         }
+
+         const std::string_view echo(command.data(), command.size());
+         for (auto pos = output.find(echo.front()); pos < match; pos = output.find(echo.front(), pos + 1))
+         {
+            const auto suffix = output.substr(pos);
+            if (suffix.starts_with(echo) || echo.starts_with(suffix))
+            {
+               match = pos;
+               complete = suffix.size() >= echo.size();
+               break;
+            }
+         }
+      }
+
+      show(output.substr(0, match));
+      output.remove_prefix(match);
+      if (!complete)
+      {
+         break;
+      }
+      m_bDiscardingCommandEcho = true;
+   }
+
+   if (output.empty())
+   {
+      m_strPendingCommandEcho.clear();
+   }
+   else
+   {
+      m_strPendingCommandEcho = ::string(output.data(), output.size());
+   }
+}
+
+
+void pty_process::process_child_stdout(const void * p, memsize s)
+{
 
    m_memoryBuffer.append(p, s);
 
-   while (m_memoryBuffer.has_data()
-      && (m_strMarkerEcho.has_character() || m_strMarker.has_character()))
+   if (m_strMarker.has_character())
    {
+      auto pfind = m_memoryBuffer.find(m_strMarker);
 
-
-
-      if (m_strMarkerEcho.has_character())
+      if (!pfind)
       {
-
-         auto iMarkerEchoSize = m_strMarkerEcho.size();
-
-         auto pfind = m_memoryBuffer.find(m_strMarkerEcho);
-
-         if (pfind)
+         // Retain only a possible marker prefix across PTY reads.
+         auto iKeep = minimum(m_memoryBuffer.size(), m_strMarker.size() - 1);
+         while (iKeep > 0 && !m_strMarker.begins(
+            ::string((const char *) (m_memoryBuffer.m_end - iKeep), iKeep)))
          {
-
-            auto iPosition = pfind - m_memoryBuffer.data();
-
-            m_strMarkerEcho.clear();
-
-            if (m_strMarker.is_empty())
-            {
-
-               throw ::pty_process_exception(error_wrong_state, "m_strMarker.is_empty()");
-
-            }
-
-            on_child_stdout(m_memoryBuffer.data(), iPosition);
-
-            m_memoryBuffer.delete_begin(iPosition + iMarkerEchoSize);
-
-         }
-         else
-         {
-
-            int iReserve = iMarkerEchoSize;
-
-            int iExtra = m_memoryBuffer.size();
-
-            int iCheck = minimum(iExtra, iReserve - 1);
-
-            int i = iCheck;
-
-            if (i < 0)
-            {
-
-               i = 0;
-
-            }
-
-            for (; i >= 1; i--)
-            {
-
-               ::string strTail((const char *) (m_memoryBuffer.m_end - i), i);
-
-               if (m_strMarkerEcho.begins(strTail))
-               {
-
-                  break;
-
-               }
-
-            }
-
-            on_child_stdout(m_memoryBuffer.data(), m_memoryBuffer.size() - i);
-
-            m_memoryBuffer.delete_begin(m_memoryBuffer.size() - i);
-
-            //;//m_iLastStdOut = m_memoryOutputRaw.size() - i;
-
+            --iKeep;
          }
 
-      }
-      else if (m_strMarker.has_character())
-      {
-
-         int iMarkerSize = m_strMarker.size();
-
-         auto pfind = m_memoryBuffer.find(m_strMarker);
-
-         if (pfind)
-         {
-
-            auto iPosition = pfind - m_memoryBuffer.data();
-
-            if (m_strMarkerEcho.has_character())
-            {
-               throw ::pty_process_exception(error_wrong_state, "m_strMarkerEcho.has_character()");
-            }
-
-            m_iCurrentCommand++;
-
-            m_strMarker.clear();
-
-            on_child_stdout(m_memoryBuffer, iPosition);
-
-            m_memoryBuffer.delete_begin(iPosition + iMarkerSize);
-
-         }
-         else
-         {
-
-            int iReserve = iMarkerSize;
-
-            int iExtra = m_memoryBuffer.size();
-
-            int iCheck = minimum(iExtra, iReserve - 1);
-
-            int i = iCheck;
-
-            if (i < 0)
-            {
-
-               i = 0;
-
-            }
-
-            for (; i >= 1; i--)
-            {
-
-               ::string strTail((const char *) (m_memoryBuffer.m_end - i), i);
-
-               if (m_strMarker.begins(strTail))
-               {
-
-                  break;
-
-               }
-
-            }
-
-            on_child_stdout(m_memoryBuffer.data(), m_memoryBuffer.size() - i);
-
-            m_memoryBuffer.delete_begin(m_memoryBuffer.size() - i);
-
-         }
-
+         auto iOutput = m_memoryBuffer.size() - iKeep;
+         on_child_stdout(m_memoryBuffer.data(), iOutput);
+         m_memoryBuffer.delete_begin(iOutput);
+         return;
       }
 
+      auto iPosition = pfind - m_memoryBuffer.data();
+      on_child_stdout(m_memoryBuffer.data(), iPosition);
+      m_memoryBuffer.delete_begin(iPosition + m_strMarker.size());
+      m_strMarker.clear();
+      ++m_iCurrentCommand;
    }
 
-   if (m_memoryBuffer.has_data() && m_strMarkerEcho.is_empty() && m_strMarker.is_empty())
+   if (m_memoryBuffer.has_data())
    {
-
       on_child_stdout(m_memoryBuffer.data(), m_memoryBuffer.size());
-
       m_memoryBuffer.clear();
-
    }
-
 
 }
 

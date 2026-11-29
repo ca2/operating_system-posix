@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.17)
 project(accessibility_kde6 CXX)
+find_package(Qt6 REQUIRED COMPONENTS Core DBus)
 
 
 list(APPEND library_source
@@ -8,6 +9,8 @@ list(APPEND library_source
    _factory.cpp
 #   _file.cpp
 #   _no_pch.cpp
+   kwin_bridge.cpp
+   kwin_bridge.h
    accessibility.cpp
    accessibility.h
 #   create_process.cpp
@@ -94,11 +97,33 @@ target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
 set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE)
 
-if (MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE "/MD$<$<CONFIG:Debug>:d>")
-    target_link_options(${PROJECT_NAME} PRIVATE "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
-    target_link_options(${PROJECT_NAME} PRIVATE "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
-    target_link_options(${PROJECT_NAME} PRIVATE "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+if (${WIN32})
+
+
+
+
+   if(MSVC)
+
+
+      target_compile_options(${PROJECT_NAME} PRIVATE    "/MD$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/SUBSYSTEM:WINDOWS")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/bigobj")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   else()
+
+
+      target_link_options(${PROJECT_NAME} PRIVATE "-mwindows")
+      target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   endif()
+
+
+
     target_link_libraries(${PROJECT_NAME} PRIVATE
        acme_windows_common
        acme_windows
@@ -134,3 +159,20 @@ target_include_directories(static_${PROJECT_NAME} PRIVATE ${library_include_dire
 
 
 target_compile_definitions(${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
+
+foreach(target accessibility_kde6 static_accessibility_kde6)
+   set_target_properties(${target} PROPERTIES AUTOMOC ON)
+   set_source_files_properties(kwin_bridge.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+   target_link_libraries(${target} PRIVATE Qt6::Core Qt6::DBus accessibility_posix)
+endforeach()
+
+option(CA2_KWIN_GEOMETRY_TESTS "Build KWin geometry cache tests" OFF)
+if(CA2_KWIN_GEOMETRY_TESTS)
+   find_package(Qt6 REQUIRED COMPONENTS Widgets)
+   add_executable(accessibility_kde6_live_geometry_test test/live_kwin_geometry.cpp kwin_bridge.cpp)
+   set_target_properties(accessibility_kde6_live_geometry_test PROPERTIES AUTOMOC ON)
+   target_link_libraries(accessibility_kde6_live_geometry_test PRIVATE Qt6::Core Qt6::DBus Qt6::Widgets)
+   add_executable(accessibility_kde6_geometry_test test/kwin_geometry.cpp kwin_bridge.cpp)
+   set_target_properties(accessibility_kde6_geometry_test PROPERTIES AUTOMOC ON)
+   target_link_libraries(accessibility_kde6_geometry_test PRIVATE Qt6::Core Qt6::DBus)
+endif()

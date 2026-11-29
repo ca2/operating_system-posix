@@ -35,6 +35,9 @@ namespace windowing_gtk3
          , virtual public ::gtk3::acme::windowing::window
    {
    public:
+      bool m_bRequestedInitialFrame = false;
+      bool m_bLoggedInitialFrame = false;
+      void request_initial_frame(const char *reason);
 //::i32_point m_pointCursor2;
          //typedef struct {
                gboolean resizing;
@@ -76,7 +79,7 @@ namespace windowing_gtk3
       //XSyncValue                                   m_xsyncvalueNetWmSync;
       //XSyncValue                                   m_xsyncvalueNetWmSyncPending;
       ////static oswindow_dataptra *                 s_pdataptra;
-      //static::pointer< ::mutex >                 s_pmutex;
+      //static::pointer< ::parallelization::mutex >                 s_pmutex;
       //bool                                         m_bNetWmStateHidden;
       //bool                                         m_bNetWmStateMaximized;
       //bool                                         m_bNetWmStateFocused;
@@ -134,7 +137,7 @@ namespace windowing_gtk3
       //void create_window(::windowing::window * pimpl) override;
 
 
-      void create_window() override;
+      void create_window(::enum_parallelization eparallelization) override;
       void _create_window() override;
 
 
@@ -258,6 +261,7 @@ namespace windowing_gtk3
 
 
       virtual bool set_icon(::image::image *pimage);
+      void set_icon(::windowing::icon *picon) override;
 
       //virtual int x_change_property(Atom property, Atom type, int format, int mode, const unsigned char * data, int nelements);
 

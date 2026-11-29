@@ -39,8 +39,6 @@ list(APPEND library_source
    platform.h
    integration_context.cpp
    integration_context.h
-   mutex.cpp
-   mutex.h
    node.cpp
    node.h
    node_utsname.cpp
@@ -48,7 +46,7 @@ list(APPEND library_source
    pipe.h
    pty_process.cpp
    pty_process.h
-   process.cpp
+   process_process.cpp
    shmem.cpp
    shmem.h
    #stdio_file.cpp
@@ -71,6 +69,10 @@ add_library(${PROJECT_NAME} SHARED ${library_source}
 add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
 
+
+#target_compile_options(${PROJECT_NAME} PRIVATE
+ #  -Wsfinae-incomplete=2
+#)
 #if (POSIX_LIST_SERIAL_PORTS)
 #
 #   target_compile_definitions(${PROJECT_NAME} PRIVATE POSIX_LIST_SERIAL_PORTS)
@@ -101,14 +103,34 @@ set_target_properties(static_${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 if(${WIN32})
 
 
-   target_compile_options(${PROJECT_NAME} PRIVATE "/MD$<$<CONFIG:Debug>:d>")
-   target_link_options(${PROJECT_NAME} PRIVATE "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
-   target_link_options(${PROJECT_NAME} PRIVATE "/SUBSYSTEM:WINDOWS")
+
+
+   if(MSVC)
+
+
+      target_compile_options(${PROJECT_NAME} PRIVATE    "/MD$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEFAULTLIB:msvcrt$<$<CONFIG:Debug>:d>")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/SUBSYSTEM:WINDOWS")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/bigobj")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/IMPLIB:${LIBRARY_OUTPUT_PATH}/${PROJECT_NAME}.lib")
+      target_link_options(${PROJECT_NAME} PRIVATE    "/DEF:${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   else()
+
+
+      target_link_options(${PROJECT_NAME} PRIVATE "-mwindows")
+      target_sources(${PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/${PROJECT_NAME}.def")
+
+
+   endif()
+
+
    target_link_libraries(${PROJECT_NAME} PRIVATE ${library_references} ${global_library_references})
    add_dependencies(${PROJECT_NAME} draw2d_gdiplus)
 
 
-elseif (${LINUX} OR ${__BSD__} OR ${ANDROID})
+elseif (${LINUX} OR ${__BSD__} OR ${__ANDROID__} OR ${__SUNOS__} OR ${__HAIKU__})
 
 
    target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)

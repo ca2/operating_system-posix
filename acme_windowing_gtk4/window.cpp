@@ -9,6 +9,7 @@
 // Merged window(1) by camilo on 2024-09-26 18:23 <3ThomasBorregaardSorensen!!
 //
 #include "platform.h"
+#include "aura/graphics/graphics/frame_trace.h"
 #include "display.h"
 #include "window.h"
 #include "windowing.h"
@@ -27,6 +28,8 @@
 #include "acme/user/user/interaction.h"
 #include "acme/user/user/mouse.h"
 #include "acme/user/micro/elemental.h"
+#include "acme/user/micro/dialog.h"
+#include "acme/user/micro/main_window.h"
 #include "acme/prototype/geometry2d/_text_stream.h"
 #include "acme/constant/_user_key_text.h"
 #include "acme/nano/nano.h"
@@ -113,21 +116,25 @@ static void on_im_update(
             gboolean is_active = gtk_window_is_active(GTK_WINDOW(window));
 
             pwindow->_on_window_is_active_change(is_active);
+#if AURA_FRAME_TRACE_LEVEL >= 3
             if (is_active) {
                g_print("Main window is active\n");
             } else {
                g_print("Main window is inactive\n");
             }
+#endif
          }
 
          static void on_focus_changed(GObject *widget, GParamSpec *pspec, gpointer p) {
             auto pwindow = (::gtk4::acme::windowing::window*)p;
             gboolean has_keyboard_focus = gtk_widget_has_focus(GTK_WIDGET(widget));
+#if AURA_FRAME_TRACE_LEVEL >= 3
             if (has_keyboard_focus) {
                g_print("Widget gained focus\n");
             } else {
                g_print("Widget lost focus\n");
             }
+#endif
 
             pwindow->_on_focus_changed(has_keyboard_focus);
          }
@@ -141,10 +148,12 @@ static void on_im_update(
 
             auto pwindow = (::gtk4::acme::windowing::window*)p;
 
-informationf(
-   "GtkDrawingAreaDrawFunc width, height %d, %d",
-   width,
-   height);
+#if AURA_FRAME_TRACE_LEVEL >= 3
+            informationf(
+               "GtkDrawingAreaDrawFunc width, height %d, %d",
+               width,
+               height);
+#endif
             pwindow->_on_cairo_draw(GTK_WIDGET(drawing_area), cr, {width, height});
 
          }
@@ -212,6 +221,16 @@ informationf(
             auto pwindow = (::gtk4::acme::windowing::window*)p;
 
             pwindow->_on_window_visibility_changed(object, pspec);
+
+         }
+
+
+         static gboolean on_window_close_request(GtkWindow* pgtkwindow, gpointer p)
+         {
+
+            auto pwindow = (::gtk4::acme::windowing::window*)p;
+
+            return pwindow->_on_window_close_request(pgtkwindow);
 
          }
 
@@ -502,6 +521,7 @@ informationf(
             m_bHasKeyboardFocus = false;
 
             m_pgtkwidget = nullptr;
+            m_pdrawingarea = nullptr;
 
             m_pgtkeventcontrollerKey = nullptr;
 
@@ -779,7 +799,8 @@ informationf(
 
                ::cast<::gtk4::acme::windowing::window> pwindowOwner = owner_window();
 
-               if (pwindowOwner)
+               // Dialogs need a real transient toplevel; menus use popovers.
+               if (pwindowOwner && !dynamic_cast<::micro::dialog *>(m_pacmeuserinteraction.m_p))
                {
 
                   information() << "It has owner window...";
@@ -862,6 +883,17 @@ informationf(
                //gtk_window_set_startup_id(GTK_WINDOW(m_pgtkwidget), strId);
 
                gtk_window_set_decorated(GTK_WINDOW(m_pgtkwidget), false);
+
+               if (dynamic_cast<::micro::dialog *>(m_pacmeuserinteraction.m_p))
+               {
+                  ::cast<window> pwindowOwner = owner_window();
+                  if (pwindowOwner && GTK_IS_WINDOW(pwindowOwner->m_pgtkwidget))
+                  {
+                     gtk_window_set_transient_for(GTK_WINDOW(m_pgtkwidget), GTK_WINDOW(pwindowOwner->m_pgtkwidget));
+                     gtk_window_set_modal(GTK_WINDOW(m_pgtkwidget), true);
+                     information() << "Created transient modal micro dialog";
+                  }
+               }
 
                auto css_provider = gtk_css_provider_new();
 
@@ -1022,6 +1054,14 @@ informationf(
             g_signal_connect(m_pgtkeventcontrollerMotion, "motion", G_CALLBACK(on_motion_notify), this);
 
             g_signal_connect(m_pgtkeventcontrollerMotion, "enter", G_CALLBACK(on_enter_notify), this);
+            g_signal_connect(m_pgtkeventcontrollerMotion, "leave", G_CALLBACK(+[](
+               GtkEventControllerMotion *, gpointer data)
+            {
+               auto pwindow = static_cast<window *>(data);
+               auto phover = pwindow->m_pacmeuserinteractionHover;
+               pwindow->m_pacmeuserinteractionHover.release();
+               if (phover) phover->on_mouse_leave();
+            }), this);
 
             gtk_widget_add_controller(m_pdrawingarea, m_pgtkeventcontrollerMotion);
 
@@ -1126,6 +1166,8 @@ g_signal_connect(
                g_signal_connect(GTK_WINDOW(m_pgtkwidget), "notify::default-width", G_CALLBACK(on_window_sizing), this);
                information() << "Going to connect notify::default-height";
                g_signal_connect(GTK_WINDOW(m_pgtkwidget), "notify::default-height", G_CALLBACK(on_window_sizing), this);
+               information() << "Going to connect close-request";
+               g_signal_connect(GTK_WINDOW(m_pgtkwidget), "close-request", G_CALLBACK(on_window_close_request), this);
 
             }
 
@@ -1221,11 +1263,17 @@ g_signal_connect(
 
                // Create a scroll event controller and attach it to the label
 
-               m_pgtkeventcontrollerScroll = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+               // Capture before GtkWindowHandle/gestures can consume wheel
+               // events. The framework consumes discrete wheel notches.
+               m_pgtkeventcontrollerScroll = gtk_event_controller_scroll_new(
+                  (GtkEventControllerScrollFlags)(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL
+                     | GTK_EVENT_CONTROLLER_SCROLL_DISCRETE));
+               gtk_event_controller_set_propagation_phase(m_pgtkeventcontrollerScroll, GTK_PHASE_CAPTURE);
 
                g_signal_connect(m_pgtkeventcontrollerScroll, "scroll", G_CALLBACK(on_scroll), this);
 
                gtk_widget_add_controller(m_pdrawingarea, m_pgtkeventcontrollerScroll);
+               information() << "GTK4 mouse wheel controller installed (capture, discrete)";
 
             }
 
@@ -1941,6 +1989,7 @@ if (m_pgtkeventcontrollerKey)
       }
 
       m_pgtkwidget = nullptr;
+      m_pdrawingarea = nullptr;
 
       if (GTK_IS_POPOVER(pgtkwidget))
       {
@@ -2306,6 +2355,14 @@ if (m_pgtkeventcontrollerKey)
    }
 
 
+   gboolean window::_on_window_close_request(GtkWindow * pgtkwindow)
+   {
+
+      return FALSE;
+
+   }
+
+
    ::particle* window::get_interface_client_particle() // m_pwindow->m_puserinteraction
    {
 
@@ -2566,10 +2623,10 @@ if (m_pgtkeventcontrollerKey)
    }
 
 
-   void window::create_window()
+   void window::create_window(::enum_parallelization eparallelization)
    {
 
-      main_send([this]()
+      main_call(eparallelization, [this]()
       {
 
          auto r = m_pacmeuserinteraction->get_window_rectangle();
@@ -2642,29 +2699,16 @@ if (m_pgtkeventcontrollerKey)
 
    void window::redraw()
    {
-
-      if (GTK_IS_WIDGET(m_pgtkwidget) && !m_bInhibitQueueDraw)
+      ::pointer<window> hold = this;
+      main_post([hold]()
       {
+         if (hold->m_bInhibitQueueDraw) return;
 
-      ::pointer<window> pthis = this;
-
-         main_post([pthis]()
-         {
-
-
-            //if (GTK_IS_WIDGET(m_pgtkwidget) && m_pgtkwidgetChildPendingShow == nullptr)
-            if (GTK_IS_WIDGET(pthis->m_pgtkwidget) && !pthis->m_bInhibitQueueDraw)
-            {
-
-               gtk_widget_queue_draw(pthis->m_pgtkwidget);
-
-            }
-
-
-         });
-
-      }
-
+         // GTK4 caches the drawing area's render node. Invalidating only its
+         // toplevel leaves custom controls showing their previous state.
+         auto ptarget = hold->m_pdrawingarea ? hold->m_pdrawingarea : hold->m_pgtkwidget;
+         if (GTK_IS_WIDGET(ptarget)) gtk_widget_queue_draw(ptarget);
+      });
    }
 
 
@@ -3005,7 +3049,17 @@ void window::_on_focus_changed(bool bHasFocus)
 
       //information("::gtk4::acme::windowing::window::_on_button_stopped");
 
-      //_on_button_released(pgesture, 1, -65535.0, -65535.0);
+      // A cancelled gesture must not leave a micro button looking pressed.
+      ::cast<::micro::elemental> pelemental = m_pacmeuserinteraction;
+      if (pelemental)
+      {
+         auto pmain = pelemental->micro_main_window();
+         if (pmain)
+         {
+            pmain->m_atomLeftButtonDown = e_dialog_result_none;
+            pmain->redraw();
+         }
+      }
 
    }
 
