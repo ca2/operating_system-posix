@@ -1,6 +1,4 @@
 cmake_minimum_required(VERSION 3.17)
-project(accessibility_gtk4 CXX)
-
 project(accessibility_gtk4 LANGUAGES CXX)
 
 find_package(PkgConfig REQUIRED)
