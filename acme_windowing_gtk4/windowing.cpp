@@ -33,6 +33,10 @@ bool gtk4_is_session_dbus_available();
 #include <string.h>
 #include <stdlib.h>
 
+#if defined(__FreeBSD__)
+void load_freebsd_gnome_x11_environment();
+#endif
+
 int is_dbus_session_running(void)
 {
     //FILE *fp = popen("ps -axo comm", "r");
@@ -172,7 +176,10 @@ namespace gtk4
 
 m_bMessageThread=true;
             //m_pGtkSettingsDefault = nullptr;
-gtk_init();
+#if defined(__FreeBSD__)
+            load_freebsd_gnome_x11_environment();
+#endif
+            gtk_init();
             if (wouldnt_create_gl_context())
             {
 

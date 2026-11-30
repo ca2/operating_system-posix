@@ -51,6 +51,10 @@ list(APPEND library_references
 
 add_library(${PROJECT_NAME} SHARED ${library_source})
 target_precompile_headers(${PROJECT_NAME} PRIVATE platform.h)
+if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+   target_sources(${PROJECT_NAME} PRIVATE freebsd_gnome_x11.cpp)
+   set_source_files_properties(freebsd_gnome_x11.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 
