@@ -27,6 +27,10 @@
 #define DEEP_LOG_HERE 0
 
 
+#if defined(__FreeBSD__)
+void load_freebsd_kde_session_environment();
+#endif
+
 namespace q
 {
 
@@ -521,9 +525,13 @@ namespace q
 
             //gtk_init();
 
+#if defined(__FreeBSD__)
+            load_freebsd_kde_session_environment();
+#endif
+
             int argc = ::system()->get_argc();
 
-            auto pqapplication = ___new QApplication(argc, ::system()->get_args());
+            auto pqapplication = new QApplication(argc, ::system()->get_args());
 
             {
 

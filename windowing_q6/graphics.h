@@ -65,11 +65,11 @@ namespace windowing_q6
 
       bool update_buffer(::graphics::buffer_item * pbufferitem) override;
 
-      virtual bool create_os_buffer(const ::i32_size & size, int iStride = -1);
-      virtual void destroy_os_buffer();
+      bool create_os_buffer(const ::i32_size & size, int iStride = -1) override;
+      void destroy_os_buffer() override;
 
 
-      virtual void _map_shared_memory(const ::i32_size & size);
+      void _map_shared_memory(const ::i32_size & size) override;
 
 
 //      virtual bool create_os_buffer(::image::image *pimage);

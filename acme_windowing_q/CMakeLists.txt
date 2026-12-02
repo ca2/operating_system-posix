@@ -60,6 +60,12 @@ endif()
 add_library(${PROJECT_NAME} SHARED ${library_source})
 add_library(static_${PROJECT_NAME} STATIC ${library_source})
 
+if(${FREEBSD})
+   target_sources(${PROJECT_NAME} PRIVATE freebsd_kde_session.cpp)
+   target_sources(static_${PROJECT_NAME} PRIVATE freebsd_kde_session.cpp)
+   set_source_files_properties(freebsd_kde_session.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 
 if (NOT ${NO_PRECOMPILED_HEADER})
 
