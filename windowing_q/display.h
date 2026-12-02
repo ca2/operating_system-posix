@@ -182,8 +182,8 @@ namespace windowing_q
 //      virtual void __handle_keyboard_key(::wl_keyboard *pwlkeyboard, uint32_t serial, uint32_t time, uint32_t key, uint32_t state);
 //      virtual void __handle_keyboard_modifiers(::wl_keyboard *keyboard, uint32_t serial, uint32_t mods_depressed, uint32_t mods_latched, uint32_t mods_locked, uint32_t group);
 
-         virtual bool is_x11();
-         virtual bool is_wayland();
+         bool is_x11() override;
+         bool is_wayland() override;
 
          ::i32_size get_main_screen_size() override;
 
