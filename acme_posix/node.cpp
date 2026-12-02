@@ -2433,10 +2433,17 @@ namespace acme_posix
 
       string strError;
 
+      const char * pszWorkingDirectory = pathWorkingDirectory.has_character() ? pathWorkingDirectory.c_str() : nullptr;
+
       const pid_t pid = ::fork();
 
       if (!pid)
       {
+
+         if (pszWorkingDirectory && ::chdir(pszWorkingDirectory) != 0)
+         {
+            _exit(errno ? errno : 1);
+         }
 
          if (bInteractive)
          {
