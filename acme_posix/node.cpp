@@ -3766,41 +3766,76 @@ return{};
 
       ::string strUrl(scopedstrUrl);
 
-      printf_line("posix_try_open_internet_link trying to open url : %s", strUrl.c_str());
+      information() << "posix_try_open_internet_link trying to open url : " << strUrl;
 
-      for (auto &browser : straBrowsers)
+      for (auto & browser : straBrowsers)
       {
 
-         printf_line("trying browser : %s", browser.c_str());
+         information() << "trying browser : " << browser;
 
          auto path = command_find_path(browser);
 
          if (path.has_character())
          {
 
-            printf_line("found browser : %s at path : %s", browser.c_str(), path.c_str());
+            ::string strPath(path);
 
-            if (command_system(::string(path) + " " + strUrl) == 0)
+            information() << "found browser : " << browser << " at path : " << strPath;
+
+#if !defined(__ANDROID__) && !defined(APPLE_IOS)
+
+            char * argv[] = {
+               const_cast < char * >(strPath.c_str()),
+               const_cast < char * >(strUrl.c_str()),
+               nullptr
+            };
+
+            pid_t pid = ::fork();
+
+            if (pid == 0)
+            {
+
+               ::setsid();
+
+               ::execv(strPath.c_str(), argv);
+
+               ::_exit(127);
+
+            }
+
+            if (pid > 0)
             {
 
                return true;
 
             }
 
+            warning() << "posix_try_open_internet_link failed to fork for " << strPath << " (errno=" << errno << ")";
+
+#else
+
+            if (command_system(strPath + " " + strUrl) == 0)
+            {
+
+               return true;
+
+            }
+
+#endif
+
          }
          else
          {
 
-            printf_line("Couldn't find browser : %s", browser.c_str());
+            information() << "Couldn't find browser : " << browser;
 
          }
 
-
       }
 
-      printf_line("posix_try_open_internet_link failed to find browser to open internet link");
+      warning() << "posix_try_open_internet_link failed to find a browser to open internet link : " << strUrl;
 
-         return false;
+      return false;
 
    }
 ::string node::get_current_operating_system_name()

@@ -1910,36 +1910,107 @@ namespace node_gtk4
    void node::open_internet_link(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrProfile, const ::scoped_string & scopedstrTarget)
    {
 
-      const_char_pointer pszUrl = scopedstrUrl;
+      ::string strUrl(scopedstrUrl);
+      ::string strProfile(scopedstrProfile);
 
-      GError * pgerror = nullptr;
-
-      if (!g_app_info_launch_default_for_uri(scopedstrUrl, nullptr, &pgerror))
+      user_post([this, strUrl, strProfile]()
       {
+
+         GError * pgerror = nullptr;
+
+         if (g_app_info_launch_default_for_uri(strUrl.c_str(), nullptr, &pgerror))
+         {
+
+            if (pgerror)
+            {
+
+               g_clear_error(&pgerror);
+
+            }
+
+            return;
+
+         }
+
+         ::string strError = pgerror && pgerror->message ? pgerror->message : "unknown error";
 
          if (pgerror)
          {
-
-            fprintf(stderr, "Unable to read file: %s\n", pgerror->message);
 
             g_clear_error(&pgerror);
 
          }
 
-      }
-      else
-      {
+         warning() << "Failed to open internet link via default desktop URI handler (" << strUrl << "): " << strError;
 
-         if (pgerror)
+         bool bHasXdgOpen = command_find_path("xdg-open").has_character();
+
+         string_array_base straFallbacks;
+         if (bHasXdgOpen)
+         {
+            straFallbacks.add("xdg-open");
+         }
+         straFallbacks.add("firefox");
+         straFallbacks.add("chromium");
+         straFallbacks.add("chrome");
+         straFallbacks.add("google-chrome");
+         straFallbacks.add("brave");
+         straFallbacks.add("epiphany");
+         straFallbacks.add("falkon");
+         straFallbacks.add("opera");
+
+         if (posix_try_open_internet_link(strUrl, strProfile, straFallbacks))
          {
 
-            g_clear_error(&pgerror);
+            return;
 
          }
 
+         if (!bHasXdgOpen)
+         {
 
+            warning() << "Could not open '" << strUrl << "': default URI handler failed (" << strError
+                      << "), 'xdg-open' is not installed, and no fallback web browser was found.";
+            ::errf_line("Could not open '%s': default URI handler failed (%s), 'xdg-open' is not installed, and no fallback web browser was found.",
+                        strUrl.c_str(), strError.c_str());
+
+         }
+         else
+         {
+
+            warning() << "Could not open '" << strUrl << "': default URI handler failed (" << strError
+                      << ") and neither 'xdg-open' nor any fallback web browser succeeded.";
+            ::errf_line("Could not open '%s': default URI handler failed (%s) and fallback launchers failed.",
+                        strUrl.c_str(), strError.c_str());
+
+         }
+
+      });
+
+   }
+
+
+   void node::open_internet_link_in_browser(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrBrowser, const ::scoped_string & scopedstrProfile, const ::scoped_string & scopedstrTarget)
+   {
+
+      if (scopedstrBrowser.has_character())
+      {
+
+         string_array_base straBrowsers;
+         straBrowsers.add(::string(scopedstrBrowser));
+
+         if (posix_try_open_internet_link(scopedstrUrl, scopedstrProfile, straBrowsers))
+         {
+
+            return;
+
+         }
+
+         warning() << "Requested browser '" << scopedstrBrowser << "' could not be launched; falling back to default URI handler.";
 
       }
+
+      open_internet_link(scopedstrUrl, scopedstrProfile, scopedstrTarget);
 
    }
 

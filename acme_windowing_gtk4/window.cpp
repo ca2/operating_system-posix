@@ -1264,16 +1264,18 @@ g_signal_connect(
                // Create a scroll event controller and attach it to the label
 
                // Capture before GtkWindowHandle/gestures can consume wheel
-               // events. The framework consumes discrete wheel notches.
+               // events. Do NOT set GTK_EVENT_CONTROLLER_SCROLL_DISCRETE: on X11
+               // high-resolution / smooth wheels (e.g. libinput hi-res wheel,
+               // VMware USB Mouse Tablet, touchpads) emit continuous deltas that
+               // DISCRETE can drop; _on_gtk_scroll accumulates fractional steps.
                m_pgtkeventcontrollerScroll = gtk_event_controller_scroll_new(
-                  (GtkEventControllerScrollFlags)(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL
-                     | GTK_EVENT_CONTROLLER_SCROLL_DISCRETE));
+                  GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
                gtk_event_controller_set_propagation_phase(m_pgtkeventcontrollerScroll, GTK_PHASE_CAPTURE);
 
                g_signal_connect(m_pgtkeventcontrollerScroll, "scroll", G_CALLBACK(on_scroll), this);
 
                gtk_widget_add_controller(m_pdrawingarea, m_pgtkeventcontrollerScroll);
-               information() << "GTK4 mouse wheel controller installed (capture, discrete)";
+               information() << "GTK4 mouse wheel controller installed (capture, vertical)";
 
             }
 

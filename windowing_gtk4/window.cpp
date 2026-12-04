@@ -2877,13 +2877,34 @@ return false;
 
    bool window::_on_gtk_scroll(GtkEventControllerScroll * peventcontrollerScroll, double dx, double dy)
    {
+      if (dy == 0.0)
+      {
+         return false;
+      }
+
+      double dSteps = dy;
+#if GTK_CHECK_VERSION(4, 8, 0)
+      if (gtk_event_controller_scroll_get_unit(peventcontrollerScroll) == GDK_SCROLL_UNIT_SURFACE)
+      {
+         // Surface-unit deltas are in pixels (touchpads / smooth scroll);
+         // convert to wheel notches (~40 px per notch).
+         dSteps = dy / 40.0;
+      }
+#endif
+
+      // Reset leftover fractional accumulator when scroll direction reverses.
+      if ((m_dWheelStepsPending > 0.0 && dSteps > 0.0) || (m_dWheelStepsPending < 0.0 && dSteps < 0.0))
+      {
+         m_dWheelStepsPending = 0.0;
+      }
+
       // Smooth wheels/touchpads send fractional steps. Do not truncate each
       // event to zero, or turn every small fraction into a full wheel notch.
-      m_dWheelStepsPending -= dy;
+      m_dWheelStepsPending -= dSteps;
       int steps = (int)m_dWheelStepsPending;
       if (steps == 0)
       {
-         return dy != 0.0;
+         return true;
       }
       m_dWheelStepsPending -= steps;
 
