@@ -8,10 +8,11 @@
 #include <sys/sysctl.h>
 #include <sys/user.h>
 
-void load_freebsd_gnome_x11_environment()
+void load_freebsd_x11_session_environment(const char *session_process)
 {
    // Honor the caller's display, including SSH X11 forwarding and Wayland.
-   if (getenv("DISPLAY") || getenv("WAYLAND_DISPLAY") || getenv("WAYLAND_SOCKET") || issetugid())
+   const char *display = getenv("DISPLAY");
+   if ((display && *display) || getenv("WAYLAND_DISPLAY") || getenv("WAYLAND_SOCKET") || issetugid())
       return;
 
    int process_mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_UID, static_cast<int>(geteuid())};
@@ -35,7 +36,7 @@ void load_freebsd_gnome_x11_environment()
 
    for (const auto &process : processes)
    {
-      if (process.ki_ruid != getuid() || strcmp(process.ki_comm, "gnome-shell") != 0)
+      if (process.ki_ruid != getuid() || strcmp(process.ki_comm, session_process) != 0)
          continue;
 
       int environment_mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ENV, process.ki_pid};
@@ -74,6 +75,6 @@ void load_freebsd_gnome_x11_environment()
    for (size_t index = 0; index < names.size(); ++index)
    {
       if (!session[index].empty())
-         setenv(names[index], session[index].c_str(), 0);
+         setenv(names[index], session[index].c_str(), index == 0);
    }
 }

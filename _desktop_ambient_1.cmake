@@ -56,6 +56,8 @@ if(DESKTOP_AMBIENT)
    # treating arbitrary substrings as desktop names.
    string(REPLACE ":" ";" CA2_DESKTOP_IDENTIFIERS "${LOWERCASE_CURRENT_DESKTOP_ENVIRONMENT}")
 
+   message(STATUS "CA2_DESKTOP_IDENTIFIERS is ${CA2_DESKTOP_IDENTIFIERS}")
+
    if("lxqt" IN_LIST CA2_DESKTOP_IDENTIFIERS)
 
       set(LXQT_DESKTOP TRUE)
