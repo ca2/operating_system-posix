@@ -357,6 +357,8 @@ if(${DESKTOP_AMBIENT})
 
    elseif (${XFCE_DESKTOP})
 
+      message(STATUS "XFCE_DESKTOP is set")
+
       list(APPEND app_common_dependencies operating_ambient_gtk3)
 
       list(APPEND static_app_common_dependencies static_operating_ambient_gtk3)
@@ -364,6 +366,8 @@ if(${DESKTOP_AMBIENT})
       set(default_windowing "windowing_gtk3")
 
       set(default_operating_ambient operating_ambient_gtk3)
+
+      set(default_accessibility accessibility_gtk3)
 
       add_compile_definitions(DESKTOP_ENVIRONMENT_XFCE)
 

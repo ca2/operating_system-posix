@@ -52,7 +52,7 @@ namespace q
             ::acme::windowing::display * acme_display() override;
 
 
-            void each_window(const ::function < void(::acme::windowing::window*) > & function);
+            void each_window(const ::function < void(::acme::windowing::window*) > & function) override;
 
 
 
