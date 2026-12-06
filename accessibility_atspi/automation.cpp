@@ -3,6 +3,9 @@
 #include "acme/parallelization/critical_section.h"
 #include <unistd.h>
 #include <stdio.h>
+#if defined(__OpenBSD__) || defined(__FreeBSD__) || defined(__NetBSD__)
+#include <sys/sysctl.h>
+#endif
 
 namespace accessibility_atspi
 {
@@ -76,8 +79,31 @@ namespace accessibility_atspi
          ::string executable_name() override
          {
             auto pid = process_id();
+            if (!pid) return {};
+#if defined(__OpenBSD__)
+            // OpenBSD exposes the command name through its process table.
+            struct kinfo_proc process{};
+            int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, static_cast<int>(pid), sizeof(process), 1};
+            size_t size = sizeof(process);
+            if (::sysctl(mib, 6, &process, &size, nullptr, 0) == 0 && size == sizeof(process))
+               return process.p_comm;
+            return {};
+#else
             char path[4096];
-            for (auto suffix : {"/path/a.out", "/exe"})
+#if (defined(__FreeBSD__) || defined(__NetBSD__)) && defined(KERN_PROC_PATHNAME)
+#if defined(__FreeBSD__)
+            int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, static_cast<int>(pid)};
+#else
+            int mib[] = {CTL_KERN, KERN_PROC_ARGS, static_cast<int>(pid), KERN_PROC_PATHNAME};
+#endif
+            size_t size = sizeof(path) - 1;
+            if (::sysctl(mib, 4, path, &size, nullptr, 0) == 0 && size > 0)
+            {
+               path[size] = '\0';
+               return ::file::path(path).name();
+            }
+#endif
+            for (auto suffix : {"/path/a.out", "/exe", "/file"})
             {
                auto proc = "/proc/" + ::as_string(pid) + suffix;
                auto length = readlink(proc.c_str(), path, sizeof(path) - 1);
@@ -89,6 +115,7 @@ namespace accessibility_atspi
                return components.is_empty() ? ::string() : components.last();
             }
             return {};
+#endif
          }
          element_array children() override
          {

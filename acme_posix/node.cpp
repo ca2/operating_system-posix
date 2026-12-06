@@ -3768,6 +3768,89 @@ return{};
    }
 
 
+   ::file::path node::posix_find_executable(const ::scoped_string & scopedstrCommand)
+   {
+
+      ::string strCommand(scopedstrCommand);
+
+      if (strCommand.is_empty())
+      {
+
+         return {};
+
+      }
+
+      auto is_executable_file = [](const ::string & strCandidate) -> bool
+      {
+
+         if (strCandidate.is_empty())
+         {
+
+            return false;
+
+         }
+
+         struct stat st{};
+
+         if (::stat(strCandidate.c_str(), &st) != 0 || !S_ISREG(st.st_mode))
+         {
+
+            return false;
+
+         }
+
+         return ::access(strCandidate.c_str(), X_OK) == 0;
+
+      };
+
+      if (strCommand.contains('/'))
+      {
+
+         return is_executable_file(strCommand) ? ::file::path(strCommand) : ::file::path();
+
+      }
+
+      auto pathFound = command_find_path(strCommand);
+
+      ::string strFound(pathFound);
+
+      if (strFound.contains('/') && is_executable_file(strFound))
+      {
+
+         return pathFound;
+
+      }
+
+      static const char * const pszFallbackDirs[] = {
+         "/usr/local/bin",
+         "/usr/bin",
+         "/bin",
+         "/usr/X11R6/bin"
+      };
+
+      for (auto pszDir : pszFallbackDirs)
+      {
+
+         ::file::path pathCandidate(pszDir);
+
+         pathCandidate /= strCommand;
+
+         ::string strCandidate(pathCandidate);
+
+         if (is_executable_file(strCandidate))
+         {
+
+            return pathCandidate;
+
+         }
+
+      }
+
+      return {};
+
+   }
+
+
    bool node::posix_try_open_internet_link(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrProfile, const ::string_array_base & straBrowsers)
    {
 
@@ -3780,7 +3863,7 @@ return{};
 
          information() << "trying browser : " << browser;
 
-         auto path = command_find_path(browser);
+         auto path = posix_find_executable(browser);
 
          if (path.has_character())
          {
