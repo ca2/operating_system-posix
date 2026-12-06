@@ -131,6 +131,8 @@ namespace node_gtk3
 
       void open_internet_link(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrProfile = {}, const ::scoped_string & scopedstrTarget = {}) override;
 
+      void open_internet_link_in_browser(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrBrowser, const ::scoped_string & scopedstrProfile = {}, const ::scoped_string & scopedstrTarget = {}) override;
+
       void _node_file_dialog(::file::file_dialog * pdialog) override;
 
       void _node_folder_dialog(::file::folder_dialog * pdialog) override;

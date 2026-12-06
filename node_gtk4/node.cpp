@@ -1943,17 +1943,20 @@ namespace node_gtk4
 
          warning() << "Failed to open internet link via default desktop URI handler (" << strUrl << "): " << strError;
 
-         bool bHasXdgOpen = command_find_path("xdg-open").has_character();
+         bool bHasXdgOpen = posix_find_executable("xdg-open").has_character();
 
          string_array_base straFallbacks;
          if (bHasXdgOpen)
          {
             straFallbacks.add("xdg-open");
          }
+         straFallbacks.add("exo-open");
          straFallbacks.add("firefox");
+         straFallbacks.add("firefox-esr");
          straFallbacks.add("chromium");
          straFallbacks.add("chrome");
          straFallbacks.add("google-chrome");
+         straFallbacks.add("iridium");
          straFallbacks.add("brave");
          straFallbacks.add("epiphany");
          straFallbacks.add("falkon");

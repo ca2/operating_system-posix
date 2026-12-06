@@ -87,6 +87,8 @@ namespace acme_posix
       string expand_environment_variables(const ::scoped_string & scopedstr) override;
 
 
+      ::file::path posix_find_executable(const ::scoped_string & scopedstrCommand);
+
       virtual bool posix_try_open_internet_link(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrProfile, const ::string_array_base & straBrowsers);
 
 

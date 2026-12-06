@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.17)
 project(accessibility_gtk3 CXX)
+if(NOT TARGET accessibility_atspi)
+   add_subdirectory(../accessibility_atspi accessibility_atspi)
+endif()
 add_library(accessibility_gtk3 SHARED automation.cpp _factory.cpp)
 target_compile_features(accessibility_gtk3 PUBLIC cxx_std_20)
 target_compile_definitions(accessibility_gtk3 PRIVATE _accessibility_gtk3_project)

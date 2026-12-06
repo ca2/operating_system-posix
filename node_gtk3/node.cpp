@@ -2216,72 +2216,111 @@ namespace node_gtk3
    {
 
       ::string strUrl(scopedstrUrl);
-      
-      //_main_post([strUrl]()
-      main_post([strUrl]()
+      ::string strProfile(scopedstrProfile);
+
+      main_post([this, strUrl, strProfile]()
       {
 
          ::install_operating_system_default_signal_handlers();
 
-         ::printf_line("(WAS) Going to call g_app_info_launch_default_for_uri for url : %s", strUrl.c_str());
-      
-         //{
-         
-            //sigset_t set;
-
-            //// Initialize an empty signal set
-            //sigemptyset(&set);
-
-            //// Add SIGCHLD to the set
-            //sigaddset(&set, SIGCHLD);
-
-            //// Block SIGCHLD for this thread
-            //if (pthread_sigmask(SIG_BLOCK, &set, NULL) != 0) 
-            //{
-               //::errf_line("pthread_sigmask failed to block SIGCHLD");
-               ////exit(1);
-            //}
-
-            //::printf_line("SIGCHLD blocked in this thread.\n");
-
-         //}
-
-         const_char_pointer pszUrl = strUrl;
-
          GError * pgerror = nullptr;
-      
-         if (!g_app_info_launch_default_for_uri(strUrl, nullptr, &pgerror))
+
+         if (g_app_info_launch_default_for_uri(strUrl.c_str(), nullptr, &pgerror))
          {
 
-            ::errf_line("Unable to read file: %s\n", pgerror->message);
+            if (pgerror)
+            {
+
+               g_clear_error(&pgerror);
+
+            }
+
+            return;
+
+         }
+
+         ::string strError = pgerror && pgerror->message ? pgerror->message : "unknown error";
+
+         if (pgerror)
+         {
 
             g_clear_error(&pgerror);
 
          }
-         
-         //{
-         
-            //sigset_t set;
 
-            //// Initialize an empty signal set
-            //sigemptyset(&set);
+         warning() << "Failed to open internet link via default desktop URI handler (" << strUrl << "): " << strError;
 
-            //// Add SIGCHLD to the set
-            //sigaddset(&set, SIGCHLD);
+         bool bHasXdgOpen = posix_find_executable("xdg-open").has_character();
 
-            //// Unblock SIGCHLD for this thread
-            //if (pthread_sigmask(SIG_UNBLOCK, &set, NULL) != 0) 
-            //{
-               //::errf_line("pthread_sigmask failed to unblock SIGCHLD");
-               ////exit(1);
-            //}
-            
-            //::printf_line("SIGCHLD unblocked in this thread.\n");
-    
-         //}
-      
+         string_array_base straFallbacks;
+         if (bHasXdgOpen)
+         {
+            straFallbacks.add("xdg-open");
+         }
+         straFallbacks.add("exo-open");
+         straFallbacks.add("firefox");
+         straFallbacks.add("firefox-esr");
+         straFallbacks.add("chromium");
+         straFallbacks.add("chrome");
+         straFallbacks.add("google-chrome");
+         straFallbacks.add("iridium");
+         straFallbacks.add("brave");
+         straFallbacks.add("epiphany");
+         straFallbacks.add("falkon");
+         straFallbacks.add("opera");
+
+         if (posix_try_open_internet_link(strUrl, strProfile, straFallbacks))
+         {
+
+            return;
+
+         }
+
+         if (!bHasXdgOpen)
+         {
+
+            warning() << "Could not open '" << strUrl << "': default URI handler failed (" << strError
+                      << "), 'xdg-open' is not installed, and no fallback web browser was found.";
+            ::errf_line("Could not open '%s': default URI handler failed (%s), 'xdg-open' is not installed, and no fallback web browser was found.",
+                        strUrl.c_str(), strError.c_str());
+
+         }
+         else
+         {
+
+            warning() << "Could not open '" << strUrl << "': default URI handler failed (" << strError
+                      << ") and neither 'xdg-open' nor any fallback web browser succeeded.";
+            ::errf_line("Could not open '%s': default URI handler failed (%s) and fallback launchers failed.",
+                        strUrl.c_str(), strError.c_str());
+
+         }
+
       });
-      
+
+   }
+
+
+   void node::open_internet_link_in_browser(const ::scoped_string & scopedstrUrl, const ::scoped_string & scopedstrBrowser, const ::scoped_string & scopedstrProfile, const ::scoped_string & scopedstrTarget)
+   {
+
+      if (scopedstrBrowser.has_character())
+      {
+
+         string_array_base straBrowsers;
+         straBrowsers.add(::string(scopedstrBrowser));
+
+         if (posix_try_open_internet_link(scopedstrUrl, scopedstrProfile, straBrowsers))
+         {
+
+            return;
+
+         }
+
+         warning() << "Requested browser '" << scopedstrBrowser << "' could not be launched; falling back to default URI handler.";
+
+      }
+
+      open_internet_link(scopedstrUrl, scopedstrProfile, scopedstrTarget);
 
    }
 

@@ -27,8 +27,8 @@
 #include <gtk/gtk.h>
 #include <gio/gio.h>
 
-#ifdef __FreeBSD__
-void load_freebsd_x11_session_environment(const char *session_process);
+#if defined(__FreeBSD__) || defined(__OpenBSD__)
+void load_bsd_x11_session_environment(const char *session_process);
 #endif
 
 bool gtk3_is_session_dbus_available();
@@ -87,8 +87,8 @@ namespace gtk3
 
             }
 
-#ifdef __FreeBSD__
-            load_freebsd_x11_session_environment("xfce4-session");
+#if defined(__FreeBSD__) || defined(__OpenBSD__)
+            load_bsd_x11_session_environment("xfce4-session");
 #endif
             gtk_init(nullptr, nullptr);
 
