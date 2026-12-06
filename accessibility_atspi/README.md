@@ -63,8 +63,10 @@ Profile menus are located by roles and the exact user-defined profile
 name, avoiding translated menu titles. Missing or duplicate profile names,
 hidden/unexposed menus, stale objects and failed actions produce diagnostics.
 The original selected tab is restored, including after a failed action.
-Only processes identified as the `mate-terminal` executable through `/proc`
-are acted on. A complete application failure or unavailable accessibility
+Only processes identified as `mate-terminal` are acted on. OpenBSD uses the
+kernel command name, FreeBSD and NetBSD query the executable path with
+`sysctl`, and other supported systems use `/proc` executable links.
+A complete application failure or unavailable accessibility
 does not prevent Ambient from changing the default for new terminals.
 
 ## Validation
