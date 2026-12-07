@@ -12,6 +12,7 @@
 #include "acme/platform/application.h"
 //#include  "acme/operating_system/posix/termination_handler.h"
 #include <glib-unix.h>
+#include <gio/gio.h>
 
 namespace g
 {
@@ -35,6 +36,44 @@ namespace g
          windowing::~windowing()
          {
 
+
+         }
+
+
+         void windowing::move_to_trash(const ::file::path & path)
+         {
+
+            if (path.is_empty())
+            {
+
+               throw ::exception(error_bad_argument, "Cannot move an empty path to trash.");
+
+            }
+
+            auto pfile = g_file_new_for_path(path.c_str());
+            GError * perror = nullptr;
+            auto bTrashed = g_file_trash(pfile, nullptr, &perror);
+
+            g_object_unref(pfile);
+
+            if (!bTrashed)
+            {
+
+               ::string strError = "Could not move to trash: " + path;
+
+               if (perror)
+               {
+
+                  strError += " (";
+                  strError += perror->message;
+                  strError += ")";
+                  g_error_free(perror);
+
+               }
+
+               throw ::exception(error_failed, strError);
+
+            }
 
          }
 

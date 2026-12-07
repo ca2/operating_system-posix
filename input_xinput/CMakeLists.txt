@@ -11,7 +11,7 @@ foreach(input_target IN ITEMS input_xinput static_input_xinput)
    target_include_directories(${input_target} PRIVATE
       "${CMAKE_CURRENT_SOURCE_DIR}/.." "${CMAKE_SOURCE_DIR}/source/app")
    target_link_libraries(${input_target} PRIVATE acme apex aura PkgConfig::INPUT_XINPUT)
-   if(NOT NO_PRECOMPILED_HEADER)
+   if(${USE_PRECOMPILED_HEADER})
       target_precompile_headers(${input_target} PRIVATE platform.h)
    endif()
 endforeach()
