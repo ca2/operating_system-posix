@@ -8,7 +8,7 @@ foreach(oss_target audio_oss static_audio_oss)
    target_include_directories(${oss_target} PRIVATE
       ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/..)
    target_compile_definitions(${oss_target} PRIVATE _audio_oss_project)
-   if(NOT NO_PRECOMPILED_HEADER)
+   if(${USE_PRECOMPILED_HEADER})
       target_precompile_headers(${oss_target} PRIVATE platform.h)
    endif()
 endforeach()
