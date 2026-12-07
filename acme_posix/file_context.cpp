@@ -5,6 +5,8 @@
 #include "file_context.h"
 #include "acme/filesystem/filesystem/directory_context.h"
 #include "acme/operating_system/shared_posix/c_errno.h"
+#include "acme/platform/system.h"
+#include "acme/windowing/windowing.h"
 #include <sys/stat.h>
 
 #if defined(__APPLE__) || defined(LINUX) || defined(__BSD__) || defined(__SUNOS__) || defined(__HAIKU__)
@@ -113,6 +115,14 @@ namespace acme_posix
       }
 
       //return ::success;
+
+   }
+
+
+   void file_context::move_to_trash(const ::file::path & path)
+   {
+
+      system()->acme_windowing()->move_to_trash(path);
 
    }
 
