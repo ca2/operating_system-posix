@@ -1756,17 +1756,7 @@ namespace acme_posix
 
          }
 
-//         delete[]argv;
-
-//	for(auto p :arga) if(::is_set(p)) ::free(p);
-
-//         ::globfree(&gl);
-
-         free(pszCommandLine);
-
-         //_exit(iErrNo);
-         
-         exit(iErrNo);
+         _exit(iErrNo ? iErrNo : 127);
 
 //#else
 /*
@@ -1943,17 +1933,15 @@ namespace acme_posix
 
                int status = 0;
 
-               int iWaitPid = waitpid(pid, &status, WNOHANG | WUNTRACED | WCONTINUED);
+               int iWaitPid = waitpid(pid, &status, WNOHANG);
 
                if (iWaitPid == -1)
                {
 
                   int iErrorNo = errno;
 
-                  if (iErrorNo != ECHILD)
+                  if (iErrorNo != EINTR)
                   {
-
-                     //break;
 
                      bExit = true;
 
@@ -1966,11 +1954,15 @@ namespace acme_posix
                   if (WIFEXITED(status))
                   {
 
-                     chExitCode = WEXITSTATUS(status);
+                     iExitCode = WEXITSTATUS(status);
 
-                     iExitCode = chExitCode;
+                     bExit = true;
 
-                     //break;
+                  }
+                  else if (WIFSIGNALED(status))
+                  {
+
+                     iExitCode = 128 + WTERMSIG(status);
 
                      bExit = true;
 
@@ -2330,10 +2322,6 @@ namespace acme_posix
 
       p->add(nullptr);
 
-      __refdbg_add_referer;
-	
-      p->increment_reference_count();
-
 //         int iChildExitCode = execvp(arga[0], arga.data());
 
   //       if (iChildExitCode == -1)
@@ -2419,14 +2407,14 @@ namespace acme_posix
 //
 //   }
    
-      fcntl(stdout_fds[0], F_SETFL, fcntl(stdout_fds[0], F_GETFL) | O_CLOEXEC);
-      fcntl(stdout_fds[1], F_SETFL, fcntl(stdout_fds[1], F_GETFL) | O_CLOEXEC);
-      fcntl(stderr_fds[0], F_SETFL, fcntl(stderr_fds[0], F_GETFL) | O_CLOEXEC);
-      fcntl(stderr_fds[1], F_SETFL, fcntl(stderr_fds[1], F_GETFL) | O_CLOEXEC);
+      fcntl(stdout_fds[0], F_SETFD, fcntl(stdout_fds[0], F_GETFD) | FD_CLOEXEC);
+      fcntl(stdout_fds[1], F_SETFD, fcntl(stdout_fds[1], F_GETFD) | FD_CLOEXEC);
+      fcntl(stderr_fds[0], F_SETFD, fcntl(stderr_fds[0], F_GETFD) | FD_CLOEXEC);
+      fcntl(stderr_fds[1], F_SETFD, fcntl(stderr_fds[1], F_GETFD) | FD_CLOEXEC);
       if (bInteractive)
       {
-         fcntl(stdin_fds[0], F_SETFL, fcntl(stdin_fds[0], F_GETFL) | O_CLOEXEC);
-         fcntl(stdin_fds[1], F_SETFL, fcntl(stdin_fds[1], F_GETFL) | O_CLOEXEC);
+         fcntl(stdin_fds[0], F_SETFD, fcntl(stdin_fds[0], F_GETFD) | FD_CLOEXEC);
+         fcntl(stdin_fds[1], F_SETFD, fcntl(stdin_fds[1], F_GETFD) | FD_CLOEXEC);
       }
 
       string strOutput;
@@ -2436,6 +2424,32 @@ namespace acme_posix
       const char * pszWorkingDirectory = pathWorkingDirectory.has_character() ? pathWorkingDirectory.c_str() : nullptr;
 
       const pid_t pid = ::fork();
+
+      if (pid < 0)
+      {
+
+         auto cerrno = c_errno();
+
+         close(stdout_fds[0]);
+         close(stdout_fds[1]);
+         close(stderr_fds[0]);
+         close(stderr_fds[1]);
+
+         if (bInteractive)
+         {
+            close(stdin_fds[0]);
+            close(stdin_fds[1]);
+            fcntl(STDIN_FILENO, F_SETFL, flagsStdIn);
+         }
+
+#if !defined(APPLE_IOS)
+         free(pszCommandLine);
+         free(pszExecutable);
+#endif
+
+         throw ::exception(cerrno.estatus());
+
+      }
 
       if (!pid)
       {
@@ -2519,31 +2533,16 @@ namespace acme_posix
 
          }
 
-         p.release();
-
-  //    delete[]argv;
-/*      
-#if defined(OPENBSD)
-      
-      globfree(&gl);
-
-#else      
-
-      wordfree(&we);
-
-#endif
-*/
-         free(pszCommandLine);
-      
-         free(pszExecutable);
-
-         //_exit(iErrNo);
-         
-         exit(iErrNo);
+         _exit(iErrNo ? iErrNo : 127);
 
 #endif
 
       }
+
+#if !defined(APPLE_IOS)
+      free(pszCommandLine);
+      free(pszExecutable);
+#endif
 
       close(stdout_fds[1]);
 
@@ -2853,27 +2852,25 @@ namespace acme_posix
 
             int status = 0;
 
-            int iWaitPid = waitpid(pid, &status, WNOHANG | WUNTRACED | WCONTINUED);
+            int iWaitPid = waitpid(pid, &status, WNOHANG);
 
             if(iWaitPid == -1)
             {
                
-   #if DEEP_LOG_HERE > 6
-               
                int iErrorNo = errno;
+
+   #if DEEP_LOG_HERE > 6
 
                information("waitpid -1 error errno={} (\"{}\")", iErrorNo, strerror(iErrorNo));
                
    #endif
 
-               //if(iErrorNo != ECHILD)
-               //{
-
-                  //break;
+               if(iErrorNo != EINTR)
+               {
 
                   bExit = true;
 
-               //}
+               }
 
             }
             else if(iWaitPid == 0)
@@ -2898,9 +2895,7 @@ namespace acme_posix
                if (WIFEXITED(status))
                {
 
-                  chExitCode = WEXITSTATUS(status);
-
-                  iExitCode = chExitCode;
+                  iExitCode = WEXITSTATUS(status);
                   
    #if DEEP_LOG_HERE > 6
                   
@@ -2908,11 +2903,17 @@ namespace acme_posix
                   
    #endif
 
-                  //break;
+                  bExit = true;
 
                }
+               else if (WIFSIGNALED(status))
+               {
 
-               bExit = true;
+                  iExitCode = 128 + WTERMSIG(status);
+
+                  bExit = true;
+
+               }
 
             }
 
@@ -3071,10 +3072,6 @@ namespace acme_posix
 
       p->add(nullptr);
 
-      __refdbg_add_referer;
-	
-      p->increment_reference_count();
-
       const pid_t pid = ::fork();
 
       if (!pid)
@@ -3098,14 +3095,8 @@ namespace acme_posix
             iChildExitCode = errno;
 
          }
-         
-         p.release();
-         
-         free(pszExecutable);
 
-         //_exit(iChildExitCode);
-         
-         exit(iChildExitCode);
+         _exit(iChildExitCode ? iChildExitCode : 127);
 
 #endif
 
