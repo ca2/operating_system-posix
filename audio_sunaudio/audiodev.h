@@ -60,15 +60,15 @@ struct audiodev {
 };
 
 int			audiodev_refresh(void);
-::u32		audiodev_count(void);
-struct audiodev *	audiodev_get(::u32);
+unsigned int		audiodev_count(void);
+struct audiodev *	audiodev_get(unsigned int);
 int			audiodev_set_default(struct audiodev *);
 int			audiodev_set_param(struct audiodev *, int,
-				const_char_pointer ,::u32, ::u32,
-				::u32);
+				const char * ,unsigned int, unsigned int,
+				unsigned int);
 int			audiodev_test(struct audiodev *);
 
-extern const_char_pointer encoding_names[];
+extern const char * encoding_names[];
 extern u_int		encoding_max;
 
 #endif /* !_HAVE_AUDIODEV_H */

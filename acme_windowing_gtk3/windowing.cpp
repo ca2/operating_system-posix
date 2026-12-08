@@ -27,7 +27,7 @@
 #include <gtk/gtk.h>
 #include <gio/gio.h>
 
-#if defined(__FreeBSD__) || defined(__OpenBSD__)
+#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
 void load_bsd_x11_session_environment(const char *session_process);
 #endif
 
@@ -87,7 +87,7 @@ namespace gtk3
 
             }
 
-#if defined(__FreeBSD__) || defined(__OpenBSD__)
+#if defined(__FreeBSD__) || defined(__OpenBSD__) || defined(__NetBSD__)
             load_bsd_x11_session_environment("xfce4-session");
 #endif
             gtk_init(nullptr, nullptr);
@@ -342,11 +342,28 @@ namespace gtk3
          static void s_on_gtk_application_startup(GApplication *, gpointer p)
          {
 
-            auto* pgtk3windowingsystem = (::gtk3::acme::windowing::windowing*)p;
+            try
+            {
 
-            ::information() << "gtk3::acme::windowing::s_on_startup_gtk_application";
+               auto* pgtk3windowingsystem = (::gtk3::acme::windowing::windowing*)p;
 
-            pgtk3windowingsystem->_on_gtk_application_startup();
+               ::information() << "gtk3::acme::windowing::s_on_startup_gtk_application";
+
+               pgtk3windowingsystem->_on_gtk_application_startup();
+
+            }
+            catch (const ::exception & e)
+            {
+
+               try { ::errorf("Unhandled ::exception in s_on_gtk_application_startup: %s", e.get_message().c_str()); } catch (...) {}
+
+            }
+            catch (...)
+            {
+
+               try { ::errorf("Unhandled unknown exception in s_on_gtk_application_startup"); } catch (...) {}
+
+            }
 
          }
 
@@ -355,13 +372,26 @@ namespace gtk3
          static void s_on_gtk_application_activate(GtkApplication*, gpointer p)
          {
 
-            auto* pgtk3windowingsystem = (::gtk3::acme::windowing::windowing *)p;
+            try
+            {
 
-            //pgtk3windowingsystem->_hook_system_theme_change_callbacks();
+               auto* pgtk3windowingsystem = (::gtk3::acme::windowing::windowing *)p;
 
-            //pgtk3windowingsystem->_fetch_dark_mode();
+               pgtk3windowingsystem->_on_gtk_application_activate();
 
-            pgtk3windowingsystem->_on_gtk_application_activate();
+            }
+            catch (const ::exception & e)
+            {
+
+               try { ::errorf("Unhandled ::exception in s_on_gtk_application_activate: %s", e.get_message().c_str()); } catch (...) {}
+
+            }
+            catch (...)
+            {
+
+               try { ::errorf("Unhandled unknown exception in s_on_gtk_application_activate"); } catch (...) {}
+
+            }
 
          }
 
@@ -373,46 +403,53 @@ namespace gtk3
    const gchar  * hint,
    gpointer       p)
          {
-            auto* pgtk4windowingsystem = (::gtk3::acme::windowing::windowing*)p;
-
-            ::information() << "gtk4::acme::windowing::s_on_gtk_application_open";
-
-            // pgtk4windowingsystem->_hook_system_theme_change_callbacks();
-            //
-            // pgtk4windowingsystem->fetch_dark_mode();
-
-            //pgtk4windowingsystem->on_application_activate();
-
-            if (files && file_count > 0)
+            try
             {
 
-               auto prequest = pgtk4windowingsystem->create_newø<::request>();
+               auto* pgtk4windowingsystem = (::gtk3::acme::windowing::windowing*)p;
 
-               prequest->m_ecommand = e_command_file_open;
+               ::information() << "gtk4::acme::windowing::s_on_gtk_application_open";
 
-               for (int i = 0; i < file_count; i++)
+               if (files && file_count > 0)
                {
 
-                  auto pgfile = files[i];
+                  auto prequest = pgtk4windowingsystem->create_newø<::request>();
 
-                  if (pgfile)
+                  prequest->m_ecommand = e_command_file_open;
+
+                  for (int i = 0; i < file_count; i++)
                   {
 
-                     auto pfileG = pgtk4windowingsystem->create_newø < ::gnome_library::file >();
+                     auto pgfile = files[i];
 
-                     pfileG->_attach_g_file(pgfile);
+                     if (pgfile)
+                     {
 
-                     prequest->m_payloadFile.payload_array_reference().add(pfileG);
+                        auto pfileG = pgtk4windowingsystem->create_newø < ::gnome_library::file >();
 
-                     //pgtk4windowingsystem->m_papplication->m_bPostedCommandLineFileOpen = true;
+                        pfileG->_attach_g_file(pgfile);
 
-                     //pgtk4windowingsystem->m_papplication->post_request(prequest);
+                        prequest->m_payloadFile.payload_array_reference().add(pfileG);
+
+                     }
 
                   }
 
+                  pgtk4windowingsystem->m_papplication->post_request(prequest);
+
                }
 
-               pgtk4windowingsystem->m_papplication->post_request(prequest);
+            }
+            catch (const ::exception & e)
+            {
+
+               try { ::errorf("Unhandled ::exception in s_on_gtk_application_open: %s", e.get_message().c_str()); } catch (...) {}
+
+            }
+            catch (...)
+            {
+
+               try { ::errorf("Unhandled unknown exception in s_on_gtk_application_open"); } catch (...) {}
 
             }
          }
@@ -423,9 +460,35 @@ namespace gtk3
 
             auto* pprocedure = (::procedure *)data;
 
-            (*pprocedure)();
+            try
+            {
 
-            delete pprocedure;
+               (*pprocedure)();
+
+            }
+            catch (const ::exception & e)
+            {
+
+               try { ::errorf("Unhandled ::exception in execute_on_main_thread: %s", e.get_message().c_str()); } catch (...) {}
+
+            }
+            catch (...)
+            {
+
+               try { ::errorf("Unhandled unknown exception in execute_on_main_thread"); } catch (...) {}
+
+            }
+
+            try
+            {
+
+               delete pprocedure;
+
+            }
+            catch (...)
+            {
+
+            }
 
             return FALSE;
 
@@ -444,8 +507,16 @@ namespace gtk3
                (*pprocedure)();
 
             }
+            catch (const ::exception & e)
+            {
+
+               try { ::errorf("Unhandled ::exception in __g_callback: %s", e.get_message().c_str()); } catch (...) {}
+
+            }
             catch (...)
             {
+
+               try { ::errorf("Unhandled unknown exception in __g_callback"); } catch (...) {}
 
             }
 
@@ -473,9 +544,15 @@ namespace gtk3
             auto settings = gtk_settings_get_default();
             auto changed = +[](GObject *, GParamSpec *, gpointer data)
             {
-               auto windowing = static_cast<gtk3::acme::windowing::windowing *>(data);
-               // Run after GTK has finished applying the new stylesheet.
-               windowing->main_post([windowing]() { windowing->fetch_dark_mode(); });
+               try
+               {
+                  auto windowing = static_cast<gtk3::acme::windowing::windowing *>(data);
+                  // Run after GTK has finished applying the new stylesheet.
+                  windowing->main_post([windowing]() { windowing->fetch_dark_mode(); });
+               }
+               catch (...)
+               {
+               }
             };
             g_signal_connect(settings, "notify::gtk-theme-name", G_CALLBACK(changed), this);
             g_signal_connect(settings, "notify::gtk-application-prefer-dark-theme", G_CALLBACK(changed), this);
