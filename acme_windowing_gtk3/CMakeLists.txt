@@ -51,7 +51,7 @@ add_library(${PROJECT_NAME} SHARED ${library_source}
    gtk3.cpp)
 target_precompile_headers(${PROJECT_NAME} PRIVATE platform.h)
 
-if(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|OpenBSD)$")
+if(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|OpenBSD|NetBSD)$")
    target_sources(${PROJECT_NAME} PRIVATE ../acme_windowing_g/bsd_x11_session.cpp)
    set_source_files_properties(../acme_windowing_g/bsd_x11_session.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()

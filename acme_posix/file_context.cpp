@@ -5,8 +5,12 @@
 #include "file_context.h"
 #include "acme/filesystem/filesystem/directory_context.h"
 #include "acme/operating_system/shared_posix/c_errno.h"
+<<<<<<< HEAD
+#include <stdio.h>
+=======
 #include "acme/platform/system.h"
 #include "acme/windowing/windowing.h"
+>>>>>>> refs/remotes/origin/main
 #include <sys/stat.h>
 
 #if defined(__APPLE__) || defined(LINUX) || defined(__BSD__) || defined(__SUNOS__) || defined(__HAIKU__)
@@ -89,6 +93,62 @@ namespace acme_posix
          return true;
 
       return !(st.st_mode & S_IWUSR);
+
+   }
+
+
+   void file_context::transfer(const ::file::path & pathNew, const ::file::path & path)
+   {
+
+      ::string strOld(path);
+
+      ::string strNew(pathNew);
+
+      if (::rename(strOld.c_str(), strNew.c_str()) == 0)
+      {
+
+         return;
+
+      }
+
+      auto cerrno = c_errno();
+
+      if (cerrno == EXDEV)
+      {
+
+         bool bIsDir = directory()->is(path);
+
+         if (bIsDir)
+         {
+
+            directory()->create(pathNew);
+
+         }
+
+         copy(pathNew, path, false, e_extract_none);
+
+         if (bIsDir)
+         {
+
+            directory()->erase(path, true);
+
+         }
+         else
+         {
+
+            erase(path);
+
+         }
+
+         return;
+
+      }
+
+      ::string strError;
+
+      strError.formatf("Failed to move \"%s\" to \"%s\" (errno=%d)", strOld.c_str(), strNew.c_str(), cerrno.m_iErrNo);
+
+      throw ::exception(error_io, strError);
 
    }
 

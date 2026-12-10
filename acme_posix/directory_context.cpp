@@ -5,6 +5,7 @@
 #include "directory_system.h"
 #include "acme/filesystem/filesystem/file_context.h"
 #include "acme/platform/system.h"
+#include "acme/prototype/datetime/datetime.h"
 
 
 ::file::path xdg_get_dir(::matter * pmatter, const ::scoped_string & scopedstr)
@@ -259,6 +260,70 @@ namespace acme_posix
       m_pathDownload = path;
 
       return path;
+
+   }
+
+
+   ::file::path directory_context::trash_that_is_not_trash(const ::file::path & path)
+   {
+
+      if (path.is_empty())
+      {
+
+         return "";
+
+      }
+
+      if (path.contains("://"))
+      {
+
+         throw ::exception(error_not_supported, "Trash is only supported for local filesystem paths.");
+
+      }
+
+      ::file::path pathHome = directory_system()->home();
+
+      if (pathHome.is_empty())
+      {
+
+         throw ::exception(error_failed, "Home directory is not available.");
+
+      }
+
+      ::file::path pathTrashRoot = pathHome / "trash_that_is_not_trash";
+
+      if (path == pathTrashRoot || ::string(pathTrashRoot).begins(::string(path) + "/"))
+      {
+
+         throw ::exception(error_invalid_usage, "Cannot move the trash directory into itself.");
+
+      }
+
+      ::string strTimestamp = datetime()->date_time_text_for_file();
+
+      ::string strRelative(path.folder());
+
+      if (strRelative == ::string(pathHome))
+      {
+
+         strRelative.empty();
+
+      }
+      else if (!strRelative.begins_eat(::string(pathHome) + "/"))
+      {
+
+         strRelative.trim_left("/");
+
+      }
+
+      if (strRelative.has_character())
+      {
+
+         return pathTrashRoot / strTimestamp / strRelative;
+
+      }
+
+      return pathTrashRoot / strTimestamp;
 
    }
    //

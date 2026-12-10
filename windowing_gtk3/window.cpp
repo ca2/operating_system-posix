@@ -87,18 +87,40 @@ namespace windowing_gtk3
    // Callback when the preedit string changes
    static void on_preedit_changed(GtkWidget* widget, GdkEventKey* event, gpointer p)
    {
-      auto* pwindow = (::windowing_gtk3::window *)p;
-      pwindow->_on_preedit_changed();
-      g_print("Pre-edit changed:\n");
+      try
+      {
+         auto* pwindow = (::windowing_gtk3::window *)p;
+         pwindow->_on_preedit_changed();
+         g_print("Pre-edit changed:\n");
+      }
+      catch (const ::exception & e)
+      {
+         try { ::errorf("Unhandled ::exception in on_preedit_changed: %s", e.get_message().c_str()); } catch (...) {}
+      }
+      catch (...)
+      {
+         try { ::errorf("Unhandled unknown exception in on_preedit_changed"); } catch (...) {}
+      }
    }
 
 
    // Callback when the commit event occurs
    static void on_commit(GtkWidget* widget, gchar* text, gpointer p)
    {
-      auto* pwindow = (::windowing_gtk3::window *)p;
-      pwindow->_on_text((const_char_pointer )text);
-      g_print("Committed text: %s\n", text);
+      try
+      {
+         auto* pwindow = (::windowing_gtk3::window *)p;
+         pwindow->_on_text((const_char_pointer )text);
+         g_print("Committed text: %s\n", text);
+      }
+      catch (const ::exception & e)
+      {
+         try { ::errorf("Unhandled ::exception in on_commit: %s", e.get_message().c_str()); } catch (...) {}
+      }
+      catch (...)
+      {
+         try { ::errorf("Unhandled unknown exception in on_commit"); } catch (...) {}
+      }
    }
 
 
@@ -197,28 +219,37 @@ namespace windowing_gtk3
    // Callback to handle button-press-happening for menu item
    gboolean on_menu_item_button_press(GtkWidget* widget, GdkEventButton* happening, gpointer p)
    {
-      if (happening->button == 1)
+      try
       {
-         // Left mouse button
-         //g_print("Left button pressed on menu item: %s\n", gtk_menu_item_get_label(GTK_MENU_ITEM(widget)));
-         auto* pitem = (::operating_system::a_system_menu_item *)p;
+         if (happening->button == 1)
+         {
+            // Left mouse button
+            auto* pitem = (::operating_system::a_system_menu_item *)p;
 
-         auto pwindow = (::windowing_gtk3::window *)pitem->m_pWindowingImplWindow;
-         gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
+            auto pwindow = (::windowing_gtk3::window *)pitem->m_pWindowingImplWindow;
+            gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
 
-         gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
+            gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
 
-         gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
-         pwindow->_on_a_system_menu_item_button_press(pitem, widget, happening);
+            gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
+            pwindow->_on_a_system_menu_item_button_press(pitem, widget, happening);
 
-         pwindow->m_psystemmenu.release();
+            pwindow->m_psystemmenu.release();
 
-         pwindow->m_pgtkwidgetSystemMenu = nullptr;
+            pwindow->m_pgtkwidgetSystemMenu = nullptr;
+         }
+         else if (happening->button == 3)
+         {
+            // Right mouse button
+         }
       }
-      else if (happening->button == 3)
+      catch (const ::exception & e)
       {
-         // Right mouse button
-         //g_print("Right button pressed on menu item: %s\n", gtk_menu_item_get_label(GTK_MENU_ITEM(widget)));
+         try { ::errorf("Unhandled ::exception in on_menu_item_button_press: %s", e.get_message().c_str()); } catch (...) {}
+      }
+      catch (...)
+      {
+         try { ::errorf("Unhandled unknown exception in on_menu_item_button_press"); } catch (...) {}
       }
       return FALSE; // Return FALSE to propagate the happening, or TRUE to stop further happening handling
    }
@@ -227,38 +258,34 @@ namespace windowing_gtk3
    // Callback for when menu items are activated
    void on_menu_item_clicked(GtkMenuItem* menuitem, gpointer p)
    {
+      try
+      {
 
-      auto* pitem = (::operating_system::a_system_menu_item *)p;
+         auto* pitem = (::operating_system::a_system_menu_item *)p;
 
-      auto pwindow = (::windowing_gtk3::window *)pitem->m_pWindowingImplWindow;
+         auto pwindow = (::windowing_gtk3::window *)pitem->m_pWindowingImplWindow;
 
-      //pwindow->main_post([pitem, pwindow]()
-      //                   {
+         gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
 
-      gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
+         gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
 
-      gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
+         gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
 
-      gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
+         pwindow->m_pgtkwidgetSystemMenu = nullptr;
 
-      pwindow->m_pgtkwidgetSystemMenu = nullptr;
+         pwindow->on_a_system_menu_item(pitem, nullptr);
 
-      //                    pwindow->application()->fork([pwindow, pitem]()
-      //                                               {
+         pwindow->m_psystemmenu.release();
 
-      pwindow->on_a_system_menu_item(pitem, nullptr);
-
-      pwindow->m_psystemmenu.release();
-
-
-      //                                                         });
-
-      //                       });
-
-
-      ///const gchar *item_label = gtk_menu_item_get_label(menuitem);
-
-      //g_print("Menu item %s clicked\n", item_label);
+      }
+      catch (const ::exception & e)
+      {
+         try { ::errorf("Unhandled ::exception in on_menu_item_clicked: %s", e.get_message().c_str()); } catch (...) {}
+      }
+      catch (...)
+      {
+         try { ::errorf("Unhandled unknown exception in on_menu_item_clicked"); } catch (...) {}
+      }
 
    }
 

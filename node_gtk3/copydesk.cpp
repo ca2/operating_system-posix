@@ -136,18 +136,38 @@ namespace node_gtk3
    bool copydesk::_has_plain_text()
    {
 
+      if (::is_main_thread())
+      {
+
+         GtkClipboard * clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+
+         return gtk_clipboard_wait_is_text_available(clipboard);
+
+      }
+
       auto ppayload = allocateø payload_object();
 
       ppayload->m_payload = false;
 
-      user_send([ppayload]()
+      try
       {
 
-         GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+         user_send([ppayload]()
+         {
 
-         ppayload->m_payload = gtk_clipboard_wait_is_text_available (clipboard);
+            GtkClipboard * clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
 
-      });
+            ppayload->m_payload = gtk_clipboard_wait_is_text_available(clipboard);
+
+         });
+
+      }
+      catch (...)
+      {
+
+         return false;
+
+      }
 
       return ppayload->m_payload.operator bool();
 
@@ -315,31 +335,40 @@ namespace node_gtk3
    bool copydesk::_has_image()
    {
 
-      bool bIsImageAvailable = false;
-
-      user_send([&]()
+      if (::is_main_thread())
       {
 
-         GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+         GtkClipboard * clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
 
-         bIsImageAvailable = gtk_clipboard_wait_is_image_available (clipboard);
+         return gtk_clipboard_wait_is_image_available(clipboard);
 
-         if(bIsImageAvailable)
+      }
+
+      auto ppayload = allocateø payload_object();
+
+      ppayload->m_payload = false;
+
+      try
+      {
+
+         user_send([ppayload]()
          {
 
-            information() << "There is image in Selection Clipboard.";
+            GtkClipboard * clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
 
-         }
-         else
-         {
+            ppayload->m_payload = gtk_clipboard_wait_is_image_available(clipboard);
 
-            information() << "No image in Selection Clipboard.";
+         });
 
-         }
+      }
+      catch (...)
+      {
 
-      });
+         return false;
 
-      return bIsImageAvailable;
+      }
+
+      return ppayload->m_payload.operator bool();
 
    }
 

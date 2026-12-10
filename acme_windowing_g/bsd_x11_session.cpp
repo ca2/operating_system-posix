@@ -12,14 +12,27 @@
 
 void load_bsd_x11_session_environment(const char *session_process)
 {
-   // Honor the caller's display, including SSH X11 forwarding and Wayland.
-   const char *display = getenv("DISPLAY");
-   if ((display && *display) || getenv("WAYLAND_DISPLAY") || getenv("WAYLAND_SOCKET") || issetugid())
+   // Honor Wayland and avoid reading another process's environment when setugid.
+   if (getenv("WAYLAND_DISPLAY") || getenv("WAYLAND_SOCKET") || issetugid())
       return;
 
-#ifdef __OpenBSD__
-   int process_mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_UID, static_cast<int>(geteuid()), sizeof(kinfo_proc), 0};
+   const char *display = getenv("DISPLAY");
+   const bool has_display = display && *display;
+   const char *dbus_address = getenv("DBUS_SESSION_BUS_ADDRESS");
+   const bool has_dbus = dbus_address && *dbus_address;
+
+   // Honor SSH X11 forwarding or a session that already has both DISPLAY and D-Bus.
+   if (has_display && (has_dbus || display[0] != ':'))
+      return;
+
+#ifdef __NetBSD__
+   using proc_info = kinfo_proc2;
+   int process_mib[] = {CTL_KERN, KERN_PROC2, KERN_PROC_UID, static_cast<int>(geteuid()), sizeof(proc_info), 0};
+#elif defined(__OpenBSD__)
+   using proc_info = kinfo_proc;
+   int process_mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_UID, static_cast<int>(geteuid()), sizeof(proc_info), 0};
 #else
+   using proc_info = kinfo_proc;
    int process_mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_UID, static_cast<int>(geteuid())};
 #endif
    constexpr auto process_mib_size = sizeof(process_mib) / sizeof(process_mib[0]);
@@ -27,14 +40,14 @@ void load_bsd_x11_session_environment(const char *session_process)
    if (sysctl(process_mib, process_mib_size, nullptr, &process_bytes, nullptr, 0) != 0 || !process_bytes)
       return;
 
-   std::vector<kinfo_proc> processes(process_bytes / sizeof(kinfo_proc) + 8);
-   process_bytes = processes.size() * sizeof(kinfo_proc);
-#ifdef __OpenBSD__
+   std::vector<proc_info> processes(process_bytes / sizeof(proc_info) + 8);
+   process_bytes = processes.size() * sizeof(proc_info);
+#if defined(__OpenBSD__) || defined(__NetBSD__)
    process_mib[5] = static_cast<int>(processes.size());
 #endif
    if (sysctl(process_mib, process_mib_size, processes.data(), &process_bytes, nullptr, 0) != 0)
       return;
-   processes.resize(process_bytes / sizeof(kinfo_proc));
+   processes.resize(process_bytes / sizeof(proc_info));
 
    const long environment_limit = sysconf(_SC_ARG_MAX);
    if (environment_limit <= 0)
@@ -48,10 +61,15 @@ void load_bsd_x11_session_environment(const char *session_process)
    constexpr std::array names{"DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS",
                               "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE"};
    std::array<std::string, names.size()> session;
+   const auto display_base = [](std::string_view value)
+   {
+      const auto dot = value.find('.');
+      return dot == std::string_view::npos ? value : value.substr(0, dot);
+   };
 
    for (const auto &process : processes)
    {
-#ifdef __OpenBSD__
+#if defined(__OpenBSD__) || defined(__NetBSD__)
       if (process.p_ruid != getuid() || strcmp(process.p_comm, session_process) != 0)
          continue;
       int environment_mib[] = {CTL_KERN, KERN_PROC_ARGS, process.p_pid, KERN_PROC_ENV};
@@ -82,16 +100,6 @@ void load_bsd_x11_session_environment(const char *session_process)
 #ifdef __OpenBSD__
       for (size_t index = 0; index < bytes / sizeof(environment[0]) && environment[index]; ++index)
          record_variable(environment[index]);
-
-      // Xfce started by xenodm or startx can omit these environment variables.
-      if (candidate[4].empty())
-         candidate[4] = "x11";
-      if (candidate[1].empty())
-      {
-         const char *home = getenv("HOME");
-         if (home && home[0] == '/')
-            candidate[1] = std::string(home) + "/.Xauthority";
-      }
 #else
       for (size_t offset = 0; offset < bytes;)
       {
@@ -104,8 +112,22 @@ void load_bsd_x11_session_environment(const char *session_process)
       }
 #endif
 
+#if defined(__OpenBSD__) || defined(__NetBSD__)
+      // Xfce started by xenodm or startx can omit these environment variables.
+      if (candidate[4].empty())
+         candidate[4] = "x11";
+      if (candidate[1].empty())
+      {
+         const char *home = getenv("HOME");
+         if (home && home[0] == '/')
+            candidate[1] = std::string(home) + "/.Xauthority";
+      }
+#endif
+
       if (candidate[4] != "x11" || !candidate[0].starts_with(':') ||
           !candidate[1].starts_with('/') || access(candidate[1].c_str(), R_OK) != 0)
+         continue;
+      if (has_display && display_base(candidate[0]) != display_base(display))
          continue;
       if (!session[0].empty() && session != candidate)
          return; // The user has more than one matching session.
@@ -115,6 +137,10 @@ void load_bsd_x11_session_environment(const char *session_process)
    for (size_t index = 0; index < names.size(); ++index)
    {
       if (!session[index].empty())
-         setenv(names[index], session[index].c_str(), index == 0);
+      {
+         const char *existing = getenv(names[index]);
+         if (!existing || !*existing)
+            setenv(names[index], session[index].c_str(), 1);
+      }
    }
 }

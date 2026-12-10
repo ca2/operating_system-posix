@@ -44,7 +44,7 @@
 #include "drvctl.h"
 //#include "dtmf.h"
 
-static int audiodev_test_chmask(struct audiodev *, ::u32,
+static int audiodev_test_chmask(struct audiodev *, unsigned int,
 	audio_info_t *);
 
 static TAILQ_HEAD(audiodevhead, audiodev) audiodevlist =
@@ -104,7 +104,7 @@ audiodev_getinfo(struct audiodev *adev)
 }
 
 static int
-audiodev_add(const_char_pointer pdev, const_char_pointer dev, ::u32 unit)
+audiodev_add(const char * pdev, const char * dev, unsigned int unit)
 {
 	struct audiodev *adev;
 
@@ -143,7 +143,7 @@ audiodev_add(const_char_pointer pdev, const_char_pointer dev, ::u32 unit)
 }
 
 static void
-audiodev_cb(void *args, const_char_pointer pdev, const_char_pointer dev, ::u32 unit)
+audiodev_cb(void *args, const char * pdev, const char * dev, unsigned int unit)
 {
 	audiodev_add(pdev, dev, unit);
 }
@@ -179,11 +179,11 @@ audiodev_refresh(void)
 	return 0;
 }
 
-::u32
+unsigned int
 audiodev_count(void)
 {
 	struct audiodev *adev;
-	::u32 n;
+	unsigned int n;
 
 	n = 0;
 	TAILQ_FOREACH(adev, &audiodevlist, next)
@@ -193,10 +193,10 @@ audiodev_count(void)
 }
 
 struct audiodev *
-audiodev_get(::u32 i)
+audiodev_get(unsigned int i)
 {
 	struct audiodev *adev;
-	::u32 n;
+	unsigned int n;
 
 	n = 0;
 	TAILQ_FOREACH(adev, &audiodevlist, next) {
@@ -252,7 +252,7 @@ audiodev_set_default(struct audiodev *adev)
 
 int
 audiodev_set_param(struct audiodev *adev, int mode,
-	const_char_pointer encname, ::u32 prec, ::u32 ch, ::u32 freq)
+	const char * encname, unsigned int prec, unsigned int ch, unsigned int freq)
 {
 	audio_info_t ai;
 	int setmode;
@@ -304,7 +304,7 @@ int
 audiodev_test(struct audiodev *adev)
 {
 	audio_info_t info;
-	::u32 i;
+	unsigned int i;
 	int rv;
 
 	rv = -1;
@@ -345,7 +345,7 @@ done:
 }
 
 static int
-audiodev_test_chmask(struct audiodev *adev, ::u32 chanmask,
+audiodev_test_chmask(struct audiodev *adev, unsigned int chanmask,
 	audio_info_t *info)
 {
 	int16_t *buf;
@@ -393,7 +393,7 @@ done:
 
 
 
-const_char_pointer encoding_names[] = {
+const char * encoding_names[] = {
 	"none",
 	AudioEmulaw,
 	AudioEalaw,

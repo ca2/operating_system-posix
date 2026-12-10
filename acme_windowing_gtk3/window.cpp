@@ -37,134 +37,226 @@ namespace gtk3
       {
 
 
-         gboolean on_map(GtkWidget *widget, GdkEvent *event, gpointer p) {
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            g_print("Window is now displayed on the screen.\n");
-            if (pwindow->m_bGtkWindowMapped)
+         template < typename RETURN, typename FUNCTION >
+         static RETURN _gtk_callback_guard(const_char_pointer pszCallback, RETURN defaultReturn, FUNCTION && function)
+         {
+
+            try
             {
-               g_print("Already flagged as mapped.\n");
-               return FALSE;
+
+               return function();
+
             }
-            pwindow->m_bGtkWindowMapped = true;
-            pwindow->_on_map_window();
-            return FALSE; // Allow default handler to proceed
+            catch (const ::exception & e)
+            {
+
+               try
+               {
+
+                  ::errorf("Unhandled ::exception in GTK callback %s: %s (status=%lld)",
+                     pszCallback, e.get_message().c_str(), (long long)e.m_estatus.as_i64());
+
+               }
+               catch (...)
+               {
+
+               }
+
+            }
+            catch (...)
+            {
+
+               try
+               {
+
+                  ::errorf("Unhandled unknown exception in GTK callback %s", pszCallback);
+
+               }
+               catch (...)
+               {
+
+               }
+
+            }
+
+            return defaultReturn;
+
+         }
+
+
+         template < typename FUNCTION >
+         static void _gtk_void_callback_guard(const_char_pointer pszCallback, FUNCTION && function)
+         {
+
+            try
+            {
+
+               function();
+
+            }
+            catch (const ::exception & e)
+            {
+
+               try
+               {
+
+                  ::errorf("Unhandled ::exception in GTK callback %s: %s (status=%lld)",
+                     pszCallback, e.get_message().c_str(), (long long)e.m_estatus.as_i64());
+
+               }
+               catch (...)
+               {
+
+               }
+
+            }
+            catch (...)
+            {
+
+               try
+               {
+
+                  ::errorf("Unhandled unknown exception in GTK callback %s", pszCallback);
+
+               }
+               catch (...)
+               {
+
+               }
+
+            }
+
+         }
+
+
+         gboolean on_map(GtkWidget *widget, GdkEvent *event, gpointer p) {
+            return _gtk_callback_guard("on_map", (gboolean)FALSE, [&]() -> gboolean
+            {
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
+               g_print("Window is now displayed on the screen.\n");
+               if (pwindow->m_bGtkWindowMapped)
+               {
+                  g_print("Already flagged as mapped.\n");
+                  return FALSE;
+               }
+               pwindow->m_bGtkWindowMapped = true;
+               pwindow->_on_map_window();
+               return FALSE; // Allow default handler to proceed
+            });
          }
 
 
          gboolean on_unmap(GtkWidget *widget, GdkEvent *event, gpointer p) {
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            g_print("Window is now hidden from the screen.\n");
-            if (!pwindow->m_bGtkWindowMapped)
+            return _gtk_callback_guard("on_unmap", (gboolean)FALSE, [&]() -> gboolean
             {
-               g_print("Already flagged as unmapped.\n");
-               return FALSE;
-            }
-            pwindow->m_bGtkWindowMapped = false;
-            pwindow->_on_unmap_window();
-            return FALSE; // Allow default handler to proceed
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
+               g_print("Window is now hidden from the screen.\n");
+               if (!pwindow->m_bGtkWindowMapped)
+               {
+                  g_print("Already flagged as unmapped.\n");
+                  return FALSE;
+               }
+               pwindow->m_bGtkWindowMapped = false;
+               pwindow->_on_unmap_window();
+               return FALSE; // Allow default handler to proceed
+            });
          }
 
 
          static gboolean on_focus_in(GtkWidget *widget, GdkEventFocus *event, gpointer p) {
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            if (pwindow->_on_focus_in(widget, event))
+            return _gtk_callback_guard("on_focus_in", (gboolean)FALSE, [&]() -> gboolean
+            {
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
+               if (pwindow->_on_focus_in(widget, event))
                {
-return TRUE;
+                  return TRUE;
                }
-            g_print("Widget gained focus\n");
-            return FALSE; // Propagate the event further
+               g_print("Widget gained focus\n");
+               return FALSE; // Propagate the event further
+            });
          }
 
 
          static gboolean on_focus_out(GtkWidget *widget, GdkEventFocus *event, gpointer p) {
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            if (pwindow->_on_focus_out(widget, event))
+            return _gtk_callback_guard("on_focus_out", (gboolean)FALSE, [&]() -> gboolean
             {
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
+               if (pwindow->_on_focus_out(widget, event))
+               {
 
-               return TRUE;
-            }
-            g_print("Widget lost focus\n");
-            return FALSE; // Propagate the event further
+                  return TRUE;
+               }
+               g_print("Widget lost focus\n");
+               return FALSE; // Propagate the event further
+            });
          }
 
          // Handle key press events and pass them to the IM context
          static gboolean on_key_press(GtkWidget *widget, GdkEventKey *event, gpointer p) {
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            // GtkIMContext *im_context = gtk_widget_get_im_context(widget);
-            //
-            // // Pass the key press event to the IM context
-            // if (gtk_im_context_filter_keypress(im_context, event)) {
-            //    // Event was consumed by the IM context, return TRUE to stop further processing
-            //    return TRUE;
-            // }
-            //
-
-
-            if (pwindow->_on_key_press(widget, event))
+            return _gtk_callback_guard("on_key_press", (gboolean)FALSE, [&]() -> gboolean
             {
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
 
-               return TRUE;
+               if (pwindow->_on_key_press(widget, event))
+               {
 
-            }
+                  return TRUE;
 
+               }
 
-            // Event was not consumed by the IM context, let GTK handle it
-            return FALSE;
+               // Event was not consumed by the IM context, let GTK handle it
+               return FALSE;
+            });
          }
 
          // Handle key release events (if needed) and pass them to the IM context
          static gboolean on_key_release(GtkWidget *widget, GdkEventKey *event, gpointer p) {
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            //GtkIMContext *im_context = gtk_widget_get_im_context(widget);
-
-            if (pwindow->_on_key_release(widget, event))
+            return _gtk_callback_guard("on_key_release", (gboolean)FALSE, [&]() -> gboolean
             {
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
 
-               return TRUE;
+               if (pwindow->_on_key_release(widget, event))
+               {
 
-            }
+                  return TRUE;
 
-            // // Optionally, you can handle key release events here if needed
-            // if (gtk_im_context_filter_keypress(im_context, event)) {
-            //    // Event was consumed by the IM context, return TRUE to stop further processing
-            //    return TRUE;
-            // }
+               }
 
-            // Event was not consumed by the IM context, let GTK handle it
-            return FALSE;
+               // Event was not consumed by the IM context, let GTK handle it
+               return FALSE;
+            });
          }
 
 
          // Callback function for the scroll event
-         gboolean on_scroll(GtkWidget *widget, GdkEventScroll *pscroll, gpointer p) 
+         gboolean on_scroll(GtkWidget *widget, GdkEventScroll *pscroll, gpointer p)
          {
-			 
-            // Check the scroll direction
-            if (pscroll->direction == GDK_SCROLL_UP) 
+            return _gtk_callback_guard("on_scroll", (gboolean)FALSE, [&]() -> gboolean
             {
-				
-               ::informationf("gtk3::acme::windowing on_scroll Scrolled Up");
-               
-            }
-            else if (pscroll->direction == GDK_SCROLL_DOWN) 
-            {
-				
-               ::informationf("gtk3::acme::windowing on_scroll Scrolled Down");
-               
-            }
-            
-            auto pwindow = (::gtk3::acme::windowing::window*)p;
-            //GtkIMContext *im_context = gtk_widget_get_im_context(widget);
+               // Check the scroll direction
+               if (pscroll->direction == GDK_SCROLL_UP)
+               {
 
-            if (pwindow->_on_gtk_scroll(widget, pscroll))
-            {
+                  ::informationf("gtk3::acme::windowing on_scroll Scrolled Up");
 
-               return TRUE;
+               }
+               else if (pscroll->direction == GDK_SCROLL_DOWN)
+               {
 
-            }
-return FALSE;
-            // Return FALSE to propagate the event further
-            //return FALSE;
+                  ::informationf("gtk3::acme::windowing on_scroll Scrolled Down");
+
+               }
+
+               auto pwindow = (::gtk3::acme::windowing::window*)p;
+
+               if (pwindow->_on_gtk_scroll(widget, pscroll))
+               {
+
+                  return TRUE;
+
+               }
+               return FALSE;
+            });
          }
 
 
@@ -185,22 +277,16 @@ return FALSE;
          gboolean on_configure(GtkWidget *widget, GdkEvent *event, gpointer p)
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
+            return _gtk_callback_guard("on_configure", (gboolean)FALSE, [&]() -> gboolean
+            {
 
-            pwindow->_on_configure();
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
 
-            // GdkRectangle rect;
-            // // Get the position and size of the window
-            // gtk_window_get_position(GTK_WINDOW(widget), &rect.x, &rect.y);
-            // gtk_window_get_size(GTK_WINDOW(widget), &rect.width, &rect.height);
-            //
-            // // Print the rectangle
-            // //g_print("Window displayed/changed position or size: x=%d, y=%d, width=%d, height=%d\n",
-            //   //      rect->x, rect->y, rect->width, rect->height);
-            //
-            // pwindow->_on_configure(rect.x, rect.y, rect.width, rect.height);
+               pwindow->_on_configure();
 
-            return FALSE; // Allow the default handler to continue processing
+               return FALSE; // Allow the default handler to continue processing
+
+            });
 
          }
 
@@ -209,16 +295,21 @@ return FALSE;
          static gboolean on_button_press(GtkWidget *pwidget, GdkEventButton *pevent, gpointer p)
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
-
-            if(!pwindow->_on_button_press(pwidget, pevent))
+            return _gtk_callback_guard("on_button_press", (gboolean)FALSE, [&]() -> gboolean
             {
 
-               return FALSE;
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
 
-            }
+               if(!pwindow->_on_button_press(pwidget, pevent))
+               {
 
-            return TRUE;
+                  return FALSE;
+
+               }
+
+               return TRUE;
+
+            });
 
          }
 
@@ -228,16 +319,21 @@ return FALSE;
          static gboolean on_button_release(GtkWidget *pwidget, GdkEventButton *pevent, gpointer p)
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
-
-            if(!pwindow->_on_button_release(pwidget, pevent))
+            return _gtk_callback_guard("on_button_release", (gboolean)FALSE, [&]() -> gboolean
             {
 
-               return FALSE;
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
 
-            }
+               if(!pwindow->_on_button_release(pwidget, pevent))
+               {
 
-            return TRUE;
+                  return FALSE;
+
+               }
+
+               return TRUE;
+
+            });
 
          }
 
@@ -246,11 +342,16 @@ return FALSE;
          static gboolean on_motion_notify(GtkWidget *widget, GdkEventMotion *happening, gpointer p)
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
+            return _gtk_callback_guard("on_motion_notify", (gboolean)FALSE, [&]() -> gboolean
+            {
 
-            pwindow->_on_motion_notify(widget, happening);
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
 
-            return FALSE;
+               pwindow->_on_motion_notify(widget, happening);
+
+               return FALSE;
+
+            });
 
          }
 
@@ -260,30 +361,38 @@ return FALSE;
          // Change the cursor shape when near edges for resizing
          static gboolean on_enter_notify(GtkWidget *widget, GdkEventCrossing *happening, gpointer user_data)
          {
-            auto resize_data = (::gtk3::acme::windowing::window*) user_data;
-
-            if(!resize_data->_on_enter_notify(widget, happening))
+            return _gtk_callback_guard("on_enter_notify", (gboolean)FALSE, [&]() -> gboolean
             {
-               return FALSE;
-            }
+               auto resize_data = (::gtk3::acme::windowing::window*) user_data;
 
-            return true;
+               if(!resize_data->_on_enter_notify(widget, happening))
+               {
+                  return FALSE;
+               }
+
+               return TRUE;
+            });
          }
 
 
          static gboolean on_window_state(GtkWidget* widget,GdkEventWindowState* happening, gpointer p)
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
-
-            if(!pwindow->_on_window_state(widget, happening))
+            return _gtk_callback_guard("on_window_state", (gboolean)FALSE, [&]() -> gboolean
             {
 
-               return FALSE;
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
 
-            }
+               if(!pwindow->_on_window_state(widget, happening))
+               {
 
-            return true;
+                  return FALSE;
+
+               }
+
+               return TRUE;
+
+            });
 
          }
 
@@ -292,73 +401,70 @@ return FALSE;
          static gboolean on_window_draw(GtkWidget *widget, cairo_t *cr, gpointer p)
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
+            return _gtk_callback_guard("on_window_draw", (gboolean)TRUE, [&]() -> gboolean
+            {
 
-            pwindow->_on_cairo_draw(widget, cr);
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
 
-            // ca2 paints the complete window. GTK's default draw handler runs
-            // afterward and can replace it with the theme's transparent background.
-            return TRUE;
+               pwindow->_on_cairo_draw(widget, cr);
+
+               // ca2 paints the complete window. GTK's default draw handler runs
+               // afterward and can replace it with the theme's transparent background.
+               return TRUE;
+
+            });
 
          }
 
          // Callback to handle button-press-event for menu item
          gboolean on_menu_item_button_press(GtkWidget *widget, GdkEventButton *happening, gpointer p) {
-            if (happening->button == 1) {  // Left mouse button
-               //g_print("Left button pressed on menu item: %s\n", gtk_menu_item_get_label(GTK_MENU_ITEM(widget)));
-               auto * pitem = (::operating_system::a_system_menu_item *)p;
+            return _gtk_callback_guard("on_menu_item_button_press", (gboolean)FALSE, [&]() -> gboolean
+            {
+               if (happening->button == 1) {  // Left mouse button
+                  //g_print("Left button pressed on menu item: %s\n", gtk_menu_item_get_label(GTK_MENU_ITEM(widget)));
+                  auto * pitem = (::operating_system::a_system_menu_item *)p;
 
-               auto pwindow = (::gtk3::acme::windowing::window *)pitem->m_pWindowingImplWindow;
-               gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
+                  auto pwindow = (::gtk3::acme::windowing::window *)pitem->m_pWindowingImplWindow;
+                  gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
 
-               gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
+                  gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
 
-               gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
-               pwindow->_on_a_system_menu_item_button_press(pitem, widget, happening);
+                  gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
+                  pwindow->_on_a_system_menu_item_button_press(pitem, widget, happening);
 
-               pwindow->m_psystemmenu.release();
+                  pwindow->m_psystemmenu.release();
 
-               pwindow->m_pgtkwidgetSystemMenu = nullptr;
-            } else if (happening->button == 3) {  // Right mouse button
-               //g_print("Right button pressed on menu item: %s\n", gtk_menu_item_get_label(GTK_MENU_ITEM(widget)));
-            }
-            return FALSE;  // Return FALSE to propagate the happening, or TRUE to stop further happening handling
+                  pwindow->m_pgtkwidgetSystemMenu = nullptr;
+               } else if (happening->button == 3) {  // Right mouse button
+                  //g_print("Right button pressed on menu item: %s\n", gtk_menu_item_get_label(GTK_MENU_ITEM(widget)));
+               }
+               return FALSE;  // Return FALSE to propagate the happening, or TRUE to stop further happening handling
+            });
          }
          // Callback for when menu items are activated
          void on_menu_item_clicked(GtkMenuItem *menuitem, gpointer p)
          {
 
-            auto * pitem = (::operating_system::a_system_menu_item *)p;
+            _gtk_void_callback_guard("on_menu_item_clicked", [&]()
+            {
 
-            auto pwindow = (::gtk3::acme::windowing::window *)pitem->m_pWindowingImplWindow;
+               auto * pitem = (::operating_system::a_system_menu_item *)p;
 
-            //pwindow->main_post([pitem, pwindow]()
-            //                   {
+               auto pwindow = (::gtk3::acme::windowing::window *)pitem->m_pWindowingImplWindow;
 
-            gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
+               gtk_widget_hide(GTK_WIDGET(pwindow->m_pgtkwidgetSystemMenu));
 
-            gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
+               gtk_menu_popdown(GTK_MENU(pwindow->m_pgtkwidgetSystemMenu));
 
-            gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
+               gtk_widget_destroy(pwindow->m_pgtkwidgetSystemMenu);
 
-            pwindow->m_pgtkwidgetSystemMenu = nullptr;
+               pwindow->m_pgtkwidgetSystemMenu = nullptr;
 
-            //                    pwindow->application()->fork([pwindow, pitem]()
-            //                                               {
+               pwindow->on_a_system_menu_item(pitem, nullptr);
 
-            pwindow->on_a_system_menu_item(pitem, nullptr);
+               pwindow->m_psystemmenu.release();
 
-            pwindow->m_psystemmenu.release();
-
-
-            //                                                         });
-
-            //                       });
-
-
-            ///const gchar *item_label = gtk_menu_item_get_label(menuitem);
-
-            //g_print("Menu item %s clicked\n", item_label);
+            });
 
          }
 
@@ -369,9 +475,14 @@ return FALSE;
             )
          {
 
-            auto pwindow = (::gtk3::acme::windowing::window*) p;
+            _gtk_void_callback_guard("on_window_destroy", [&]()
+            {
 
-            pwindow->release();
+               auto pwindow = (::gtk3::acme::windowing::window*) p;
+
+               pwindow->release();
+
+            });
 
          }
 

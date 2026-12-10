@@ -39,6 +39,8 @@ namespace acme_posix
       virtual ::file::path download() override;
       virtual ::file::path document() override;
 
+      ::file::path trash_that_is_not_trash(const ::file::path & path) override;
+
 
       //::file::path dropbox_client() override;
 

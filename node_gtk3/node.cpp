@@ -3451,16 +3451,35 @@ namespace node_gtk3
 gboolean node_gtk_source_func(gpointer pUserdata)
 {
 
-   ::topic *ptopic = (::topic *) pUserdata;
-
-   if (!ptopic->topic_step())
+   try
    {
 
-      return false;
+      ::topic *ptopic = (::topic *) pUserdata;
+
+      if (!ptopic->topic_step())
+      {
+
+         return FALSE;
+
+      }
+
+      return TRUE;
+
+   }
+   catch (const ::exception & e)
+   {
+
+      try { ::errorf("Unhandled ::exception in node_gtk_source_func: %s", e.get_message().c_str()); } catch (...) {}
+
+   }
+   catch (...)
+   {
+
+      try { ::errorf("Unhandled unknown exception in node_gtk_source_func"); } catch (...) {}
 
    }
 
-   return true;
+   return FALSE;
 
 }
 
