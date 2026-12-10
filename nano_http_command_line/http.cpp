@@ -6,6 +6,7 @@
 #include "_nano_http.h"
 #include "acme/filesystem/filesystem/directory_system.h"
 #include "acme/platform/node.h"
+#include <stdlib.h>
 
 
 namespace command_line
@@ -60,6 +61,8 @@ namespace command_line
 
                   m_strUserAgentFallback = "curl/" + strVersion + "/nano_http_command_line";
 
+                  information() << "nano_http_command_line: selected curl (" << m_strUserAgentFallback << ")";
+
                }
                else if(node()->has_posix_shell_command("wget"))
                {
@@ -83,11 +86,15 @@ namespace command_line
                   }
 
                   m_strUserAgentFallback = "wget/" + strVersion + "/nano_http_command_line";
+
+                  information() << "nano_http_command_line: selected wget (" << m_strUserAgentFallback << ")";
                }
                else
                {
 
                   m_eapp = e_app_unknown;
+
+                  warning() << "nano_http_command_line: neither curl nor wget was found in PATH";
 
                }
 
@@ -338,6 +345,326 @@ namespace command_line
 
             }
 
+
+         }
+
+
+         ::filesize http::_parse_human_size(const ::scoped_string & scopedstr)
+         {
+
+            ::string str(scopedstr);
+
+            str.trim();
+
+            if (str.is_empty() || str == "-" || str == "--")
+            {
+
+               return -1;
+
+            }
+
+            const char * psz = str.c_str();
+
+            char * pszEnd = nullptr;
+
+            double dValue = ::strtod(psz, &pszEnd);
+
+            if (pszEnd == psz || dValue < 0.0)
+            {
+
+               return -1;
+
+            }
+
+            double dMultiplier = 1.0;
+
+            if (*pszEnd != '\0')
+            {
+
+               if (pszEnd[1] != '\0')
+               {
+
+                  return -1;
+
+               }
+
+               switch (*pszEnd)
+               {
+               case 'b':
+               case 'B':
+                  dMultiplier = 1.0;
+                  break;
+               case 'k':
+               case 'K':
+                  dMultiplier = 1024.0;
+                  break;
+               case 'm':
+               case 'M':
+                  dMultiplier = 1024.0 * 1024.0;
+                  break;
+               case 'g':
+               case 'G':
+                  dMultiplier = 1024.0 * 1024.0 * 1024.0;
+                  break;
+               case 't':
+               case 'T':
+                  dMultiplier = 1024.0 * 1024.0 * 1024.0 * 1024.0;
+                  break;
+               default:
+                  return -1;
+               }
+
+            }
+
+            return (::filesize)(dValue * dMultiplier + 0.5);
+
+         }
+
+
+         ::string http::_format_byte_size(::filesize iBytes)
+         {
+
+            ::string str;
+
+            if (iBytes < 0)
+            {
+
+               return "unknown";
+
+            }
+            else if (iBytes >= (::filesize)1024 * 1024 * 1024)
+            {
+
+               str.formatf("%.2f GiB", (double)iBytes / (1024.0 * 1024.0 * 1024.0));
+
+            }
+            else if (iBytes >= (::filesize)1024 * 1024)
+            {
+
+               str.formatf("%.2f MiB", (double)iBytes / (1024.0 * 1024.0));
+
+            }
+            else if (iBytes >= 1024)
+            {
+
+               str.formatf("%.1f KiB", (double)iBytes / 1024.0);
+
+            }
+            else
+            {
+
+               str.formatf("%lld B", (long long)iBytes);
+
+            }
+
+            return str;
+
+         }
+
+
+         ::string http::_format_transfer_progress(
+            ::filesize iDone,
+            ::filesize iTotal,
+            ::f64 dElapsedSeconds,
+            const ::scoped_string & scopedstrSpeed)
+         {
+
+            ::string strSpeed(scopedstrSpeed);
+
+            strSpeed.trim();
+
+            if (strSpeed.is_empty() || strSpeed == "0" || strSpeed == "-" || strSpeed == "--")
+            {
+
+               if (dElapsedSeconds > 0.05 && iDone > 0)
+               {
+
+                  strSpeed = _format_byte_size((::filesize)((double)iDone / dElapsedSeconds)) + "/s";
+
+               }
+               else
+               {
+
+                  strSpeed = "0 B/s";
+
+               }
+
+            }
+            else if (!strSpeed.case_insensitive_ends("/s"))
+            {
+
+               strSpeed += "/s";
+
+            }
+
+            ::string strProgress;
+
+            if (iTotal > 0)
+            {
+
+               double dPercent = 100.0 * (double)iDone / (double)iTotal;
+
+               if (dPercent < 0.0)
+               {
+
+                  dPercent = 0.0;
+
+               }
+               else if (dPercent > 100.0)
+               {
+
+                  dPercent = 100.0;
+
+               }
+
+               strProgress.formatf(
+                  "Downloading: %.1f%% (%s / %s, %s, %.1fs)",
+                  dPercent,
+                  _format_byte_size(iDone).c_str(),
+                  _format_byte_size(iTotal).c_str(),
+                  strSpeed.c_str(),
+                  dElapsedSeconds);
+
+            }
+            else
+            {
+
+               strProgress.formatf(
+                  "Downloading: %s received (%s, %.1fs)",
+                  _format_byte_size(iDone).c_str(),
+                  strSpeed.c_str(),
+                  dElapsedSeconds);
+
+            }
+
+            return strProgress;
+
+         }
+
+
+         void http::_split_whitespace_tokens(::string_array_base & straTokens, const ::scoped_string & scopedstrLine)
+         {
+
+            straTokens.clear();
+
+            const char * p = scopedstrLine.begin();
+            const char * pEnd = scopedstrLine.end();
+
+            while (p < pEnd)
+            {
+
+               while (p < pEnd && (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n'))
+               {
+
+                  p++;
+
+               }
+
+               const char * pTokenStart = p;
+
+               while (p < pEnd && *p != ' ' && *p != '\t' && *p != '\r' && *p != '\n')
+               {
+
+                  p++;
+
+               }
+
+               if (p > pTokenStart)
+               {
+
+                  straTokens.add(::string(pTokenStart, p - pTokenStart));
+
+               }
+
+            }
+
+         }
+
+
+         void http::_report_download_progress(
+            ::property_set & set,
+            ::filesize iDone,
+            ::filesize iTotal,
+            ::f64 dElapsedSeconds,
+            const ::scoped_string & scopedstrSpeed)
+         {
+
+            ::transfer_progress_function transferProgress = set["transfer_progress_function"];
+
+            ::function<void(const ::scoped_string &)> httpStatus = set["http_status_function"];
+
+            ::f64 dRate = 0.0;
+
+            if (iTotal > 0)
+            {
+
+               dRate = (::f64)iDone / (::f64)iTotal;
+
+               if (dRate < 0.0)
+               {
+
+                  dRate = 0.0;
+
+               }
+               else if (dRate > 1.0)
+               {
+
+                  dRate = 1.0;
+
+               }
+
+            }
+
+            auto strProgress = _format_transfer_progress(iDone, iTotal, dElapsedSeconds, scopedstrSpeed);
+
+            if (transferProgress)
+            {
+
+               transferProgress(dRate, iDone, iTotal);
+
+            }
+            else if (httpStatus)
+            {
+
+               httpStatus(strProgress);
+
+            }
+            else
+            {
+
+               information() << strProgress;
+
+            }
+
+         }
+
+
+         void http::_report_download_status(
+            ::property_set & set,
+            const ::scoped_string & scopedstrStatus,
+            bool bError)
+         {
+
+            ::function<void(const ::scoped_string &)> httpStatus = set["http_status_function"];
+
+            if (httpStatus)
+            {
+
+               httpStatus(scopedstrStatus);
+
+            }
+            else if (bError)
+            {
+
+               error() << scopedstrStatus;
+
+            }
+            else
+            {
+
+               information() << scopedstrStatus;
+
+            }
 
          }
 
