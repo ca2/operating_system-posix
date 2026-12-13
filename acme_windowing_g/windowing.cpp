@@ -233,21 +233,21 @@ namespace g
          void windowing::_on_gtk_application_activate()
          {
 
-            if (m_papplication->m_bPostedApplicationStartRequest)
-            {
+            //if (m_papplication->m_bPostedApplicationFirstRequest)
+            //{
 
                auto prequest = create_newø<::request>();
-               prequest->m_ecommand = e_command_default_start;
+               prequest->m_ecommand = e_command_activate_application;
                prequest->m_strAppId = m_papplication->m_strAppId;
                m_papplication->post_request(prequest);
 
-            }
-            else
-            {
+            //}
+            //else
+            //{
 
-               m_papplication->post_request(nullptr);
+               //m_papplication->post_request(nullptr);
 
-            }
+            //}
 
          }
 

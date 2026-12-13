@@ -7,9 +7,12 @@
 #include "acme/operating_system/shared_posix/c_errno.h"
 <<<<<<< HEAD
 #include <stdio.h>
+#include "acme/platform/system.h"
+#include "acme/windowing/windowing.h"
 =======
 #include "acme/platform/system.h"
 #include "acme/windowing/windowing.h"
+#include <stdio.h>
 >>>>>>> refs/remotes/origin/main
 #include <sys/stat.h>
 

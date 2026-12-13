@@ -1520,6 +1520,18 @@ m_phappeningLastMouseUp = pevent;
 
             m_pnanographicscontext->on_begin_draw();
 
+            cairo_save(cr);
+
+            cairo_reset_clip(cr);
+
+            cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
+
+            cairo_set_source_rgba(cr, 0.0, 0.0, 0.0, 0.0);
+
+            cairo_paint(cr);
+
+            cairo_restore(cr);
+
             _draw(m_pnanographicscontext);
 
             m_pnanographicscontext->on_end_draw();
@@ -2015,20 +2027,11 @@ m_phappeningLastMouseUp = pevent;
 
          void window::_update_window()
          {
-
-//            if(m_pnanodevice)
-//            {
-//
-//               m_pnanodevice->on_begin_draw();
-//
-//               draw(m_pnanodevice);
-//
-//               m_pnanodevice->on_end_draw();
-//
-//               cairo_surface_flush(m_psurface);
-//
-//            }
-
+            ::pointer<window> hold = this;
+            main_post([this, hold]()
+            {
+               if (m_pgtkwidget) gtk_widget_queue_draw(m_pgtkwidget);
+            });
          }
 
 
@@ -2507,16 +2510,13 @@ m_phappeningLastMouseUp = pevent;
 
          void window::_on_map_window()
          {
-
-
+            if (m_pacmeuserinteraction) m_pacmeuserinteraction->on_window_show(true, 0);
          }
 
 
          void window::_on_unmap_window()
          {
-
-
-
+            if (m_pacmeuserinteraction) m_pacmeuserinteraction->on_window_show(false, 0);
          }
 
 
@@ -2701,6 +2701,37 @@ m_phappeningLastMouseUp = pevent;
          //    }
          //
          // }
+
+         void window::display(::e_display edisplay, const ::user::activation & useractivation)
+         {
+            if (edisplay == e_display_center)
+            {
+               ::pointer<window> hold = this;
+               main_post([this, hold]()
+               {
+                  if (m_pgtkwidget)
+                  {
+                     auto pgtkWindow = GTK_WINDOW(m_pgtkwidget);
+                     auto display = gtk_widget_get_display(m_pgtkwidget);
+                     auto monitor = gdk_display_get_primary_monitor(display);
+                     if (!monitor) monitor = gdk_display_get_monitor(display, 0);
+                     if (!monitor)
+                     {
+                        gtk_window_set_position(pgtkWindow, GTK_WIN_POS_CENTER);
+                        return;
+                     }
+                     GdkRectangle area{};
+                     gdk_monitor_get_workarea(monitor, &area);
+                     int width, height;
+                     gtk_window_get_size(pgtkWindow, &width, &height);
+                     gtk_window_move(pgtkWindow, area.x + maximum(0, area.width - width) / 2,
+                        area.y + maximum(0, area.height - height) / 2);
+                  }
+               });
+            }
+            ::acme::windowing::window::display(edisplay, useractivation);
+         }
+
 
          void window::show_window(::user_interface::enum_show_window eshowwindow)
          {

@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 #include "context.h"
+#include "image.h"
+#include "acme/prototype/string/_str.h"
 #include "icon.h"
 #include "acme/exception/exception.h"
 #include "acme/graphics/image/image32_t.h"
@@ -152,6 +154,7 @@ namespace cairo
 
          void context::destroy()
          {
+            reset_clip();
 
             if (m_pdc && m_bOwnContext)
             {
@@ -302,6 +305,7 @@ namespace cairo
 
             }
 
+            reset_clip();
             auto pdc = m_pdc;
             cairo_destroy(pdc);
             m_pdc = nullptr;
@@ -372,6 +376,8 @@ namespace cairo
          {
 
             cairo_save(m_pdc);
+            // A frame clear replaces the entire backing surface, including pixels outside the drawing clip.
+            cairo_reset_clip(m_pdc);
             cairo_set_operator(m_pdc, CAIRO_OPERATOR_SOURCE);
             _set_source(color);
             cairo_paint(m_pdc);
@@ -390,7 +396,7 @@ namespace cairo
 
          void context::on_end_draw()
          {
-
+            reset_clip();
             cairo_restore(m_pdc);
 
             if (m_psurfaceMemory)
@@ -437,7 +443,7 @@ namespace cairo
                                   const ::e_draw_text & edrawtext, const ::e_align & ealign)
          {
 
-            if (!m_pfont || !m_pbrush)
+            if (!m_pfont || !m_pbrush || !::str::utf8_check_is_valid(scopedstr))
             {
 
                return;
@@ -554,7 +560,7 @@ namespace cairo
          ::f64_size context::get_text_extents(const ::scoped_string & scopedstr)
          {
 
-            if (!m_pfont)
+            if (!m_pfont || !::str::utf8_check_is_valid(scopedstr))
             {
 
                return {};
@@ -723,8 +729,7 @@ namespace cairo
 
             auto sizeSource = pimage->size();
 
-            draw_image({rectangle.left, rectangle.top},
-                       {0.0, 0.0, (::f64) sizeSource.cx, (::f64) sizeSource.cy}, pimage);
+            _draw_image(pimage, rectangle, {0.0, 0.0, (::f64) sizeSource.cx, (::f64) sizeSource.cy});
 
          }
 
@@ -732,6 +737,18 @@ namespace cairo
          void context::draw_image(const ::f64_point & point, const ::f64_rectangle & rectangle,
                                   ::nano::graphics::image * pimage)
          {
+            _draw_image(pimage, {point.x, point.y, point.x + rectangle.width(), point.y + rectangle.height()}, rectangle);
+         }
+
+
+         void context::_draw_image(::nano::graphics::image * pimage, const ::f64_rectangle & rectangleTarget,
+                                   const ::f64_rectangle & rectangleSource)
+         {
+            if (auto cairoImage = dynamic_cast<::cairo::nano::graphics::image *>(pimage))
+            {
+               _draw_surface(cairoImage->m_surface, rectangleTarget, rectangleSource);
+               return;
+            }
 
             if (!pimage || !pimage->get_buffer())
             {
@@ -745,12 +762,14 @@ namespace cairo
             auto psurface = cairo_image_surface_create_for_data((unsigned char *) pimage->get_buffer(),
                CAIRO_FORMAT_ARGB32, sizeImage.cx, sizeImage.cy, iStride);
 
-            throw_if_cairo_error(cairo_surface_status(psurface));
-
-            _draw_surface(psurface,
-               {point.x, point.y, point.x + rectangle.width(), point.y + rectangle.height()}, rectangle);
+            auto status = cairo_surface_status(psurface);
+            if (status == CAIRO_STATUS_SUCCESS)
+            {
+               _draw_surface(psurface, rectangleTarget, rectangleSource);
+            }
 
             cairo_surface_destroy(psurface);
+            throw_if_cairo_error(status);
 
          }
 
@@ -777,6 +796,29 @@ namespace cairo
 
             cairo_translate(m_pdc, x, y);
 
+         }
+
+
+         void context::intersect_clip(const ::f64_rectangle & rectangle)
+         {
+            if (!m_bClipSaved)
+            {
+               cairo_save(m_pdc);
+               m_bClipSaved = true;
+            }
+            cairo_new_path(m_pdc);
+            cairo_rectangle(m_pdc, rectangle.left, rectangle.top, rectangle.width(), rectangle.height());
+            cairo_clip(m_pdc);
+         }
+
+
+         void context::reset_clip()
+         {
+            if (m_bClipSaved)
+            {
+               cairo_restore(m_pdc);
+               m_bClipSaved = false;
+            }
          }
 
 

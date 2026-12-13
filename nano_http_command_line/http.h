@@ -82,6 +82,30 @@ namespace command_line
 
             virtual void _curl_download(const ::file::path & path, const ::url::url & url, ::property_set & set);
 
+            static ::filesize _parse_human_size(const ::scoped_string & scopedstr);
+
+            static ::string _format_byte_size(::filesize iBytes);
+
+            static ::string _format_transfer_progress(
+               ::filesize iDone,
+               ::filesize iTotal,
+               ::f64 dElapsedSeconds,
+               const ::scoped_string & scopedstrSpeed = {});
+
+            static void _split_whitespace_tokens(::string_array_base & straTokens, const ::scoped_string & scopedstrLine);
+
+            void _report_download_progress(
+               ::property_set & set,
+               ::filesize iDone,
+               ::filesize iTotal,
+               ::f64 dElapsedSeconds,
+               const ::scoped_string & scopedstrSpeed = {});
+
+            void _report_download_status(
+               ::property_set & set,
+               const ::scoped_string & scopedstrStatus,
+               bool bError = false);
+
 
          };
 

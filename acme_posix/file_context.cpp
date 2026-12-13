@@ -5,9 +5,11 @@
 #include "file_context.h"
 #include "acme/filesystem/filesystem/directory_context.h"
 #include "acme/operating_system/shared_posix/c_errno.h"
-#include <stdio.h>
 #include "acme/platform/system.h"
 #include "acme/windowing/windowing.h"
+#include <stdio.h>
+
+
 #include <sys/stat.h>
 
 #if defined(__APPLE__) || defined(LINUX) || defined(__BSD__) || defined(__SUNOS__) || defined(__HAIKU__)

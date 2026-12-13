@@ -24,6 +24,8 @@ list(APPEND library_source
         #_user.cpp
         context.cpp
         context.h
+        image.cpp
+        image.h
    icon.cpp
    icon.h
         #event_listener.h
@@ -112,3 +114,15 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
 target_compile_definitions(${PROJECT_NAME} PRIVATE UNICODE)
 target_compile_definitions(${PROJECT_NAME} PRIVATE _UNICODE)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD" AND CA2_BUILD_PACKAGE_UI)
+   find_package(PkgConfig REQUIRED)
+   pkg_check_modules(NETBSD_NANO_CAIRO REQUIRED IMPORTED_TARGET cairo)
+   add_library(static_${PROJECT_NAME} STATIC ${library_source})
+   target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE UNICODE _UNICODE)
+   if(NOT NO_PRECOMPILED_HEADER)
+      target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
+   endif()
+   target_include_directories(static_${PROJECT_NAME} PRIVATE "$<TARGET_PROPERTY:${PROJECT_NAME},INCLUDE_DIRECTORIES>")
+   target_link_libraries(static_${PROJECT_NAME} PRIVATE static_acme PkgConfig::NETBSD_NANO_CAIRO)
+endif()

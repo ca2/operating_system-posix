@@ -976,7 +976,13 @@ namespace gtk3
             }
 
             //if(!bDbusFileExists || !bDbusSessionRunning)
-            if(!bDbusSessionRunning)
+            if (m_papplication->payload("independent_application_instance").is_true())
+            {
+
+               iExtraFlags = G_APPLICATION_NON_UNIQUE;
+
+            }
+            else if (!bDbusSessionRunning)
             {
 
                warning() <<  "No D-Bus session detected — falling back to non-unique mode";
@@ -1101,13 +1107,15 @@ namespace gtk3
 
             char **filtered_args = g_new0(char *, argc + 1);
             int filtered_argc = 0;
+            // Applications that parse their own options still receive the original ca2 arguments.
+            bool bApplicationHandlesCommandLine = m_papplication->payload("application_handles_command_line").is_true();
 
             for (int i = 0; i < argc; ++i)
             {
 
                auto filtered_arg = args[i];
 
-               if (i > 0 && is_platform_option(filtered_arg))
+               if (i > 0 && (bApplicationHandlesCommandLine || is_platform_option(filtered_arg)))
                   continue;
 
                filtered_args[filtered_argc++] = filtered_arg;

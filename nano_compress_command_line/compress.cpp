@@ -3,6 +3,7 @@
 //
 #include "platform.h"
 #include "compress.h"
+#include "acme/filesystem/filesystem/file_system.h"
 #include "acme/platform/node.h"
 
 
@@ -33,16 +34,66 @@ namespace command_line
 
             auto pathZip = payloadZip.as_file_path();
 
+            ::filesize iZipSize = file_system()->exists(pathZip) ? file_system()->size(pathZip) : -1;
+
+            ::string strStart;
+
+            if (iZipSize >= 0)
+            {
+
+               strStart.formatf(
+                  "nano_compress_command_line: unzipping \"%s\" (%.2f MiB) into \"%s\"",
+                  pathZip.c_str(),
+                  (::f64)iZipSize / 1048576.0,
+                  pathFolder.c_str());
+
+            }
+            else
+            {
+
+               strStart.formatf(
+                  "nano_compress_command_line: unzipping \"%s\" (missing) into \"%s\"",
+                  pathZip.c_str(),
+                  pathFolder.c_str());
+
+            }
+
+            information() << strStart;
+
+            auto timeStart = ::time::now();
+
             string strCommand = "unzip -o \"" + pathZip + "\" -d \"" + pathFolder + "\"";
 
             auto iExitCode = node()->command_system(strCommand, 20_min);
 
+            ::f64 dElapsed = timeStart.elapsed().floating_second();
+
             if(iExitCode != 0)
             {
 
-               throw ::exception(error_failed);
+               ::string strError;
+
+               strError.formatf(
+                  "unzip failed (exit code %d, archive \"%s\", size %.2f MiB, elapsed %.1fs).",
+                  iExitCode,
+                  pathZip.c_str(),
+                  iZipSize >= 0 ? ((::f64)iZipSize / 1048576.0) : 0.0,
+                  dElapsed);
+
+               error() << strError;
+
+               throw ::exception(error_failed, strError);
 
             }
+
+            ::string strDone;
+
+            strDone.formatf(
+               "nano_compress_command_line: unzip completed for \"%s\" in %.1fs.",
+               pathZip.c_str(),
+               dElapsed);
+
+            information() << strDone;
 
          }
 
