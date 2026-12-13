@@ -1,6 +1,7 @@
 #include "platform.h"
 #include "context.h"
 #include "icon.h"
+#include "image.h"
 #include "acme/nano/graphics/brush.h"
 #include "acme/nano/graphics/font.h"
 #include "acme/nano/graphics/font_family.h"
@@ -20,6 +21,7 @@ IMPLEMENT_FACTORY(nano_graphics_cairo)
    pfactory->add_factory_item < ::nano::graphics::font_family >();
 
    pfactory->add_factory_item < ::cairo::nano::graphics::icon, ::nano::graphics::icon >();
+   pfactory->add_factory_item < ::cairo::nano::graphics::image, ::nano::graphics::image >();
 
 
    pfactory->add_factory_item < ::nano::graphics::graphics>();

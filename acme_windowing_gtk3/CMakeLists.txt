@@ -51,8 +51,22 @@ add_library(${PROJECT_NAME} SHARED ${library_source}
    gtk3.cpp)
 target_precompile_headers(${PROJECT_NAME} PRIVATE platform.h)
 
+if(CMAKE_SYSTEM_NAME STREQUAL "NetBSD" AND CA2_BUILD_PACKAGE_UI)
+   set(static_library_source ${library_source})
+   # The common GDK helpers are already part of static_acme_windowing_g.
+   list(REMOVE_ITEM static_library_source gdk_gdk.cpp)
+   add_library(static_${PROJECT_NAME} STATIC ${static_library_source} gtk3.cpp)
+   target_compile_definitions(static_${PROJECT_NAME} PRIVATE CUBE HAS_GTK3 UNICODE _UNICODE)
+   if(NOT NO_PRECOMPILED_HEADER)
+      target_precompile_headers(static_${PROJECT_NAME} PRIVATE platform.h)
+   endif()
+endif()
+
 if(CMAKE_SYSTEM_NAME MATCHES "^(FreeBSD|OpenBSD|NetBSD)$")
    target_sources(${PROJECT_NAME} PRIVATE ../acme_windowing_g/bsd_x11_session.cpp)
+   if(TARGET static_${PROJECT_NAME})
+      target_sources(static_${PROJECT_NAME} PRIVATE ../acme_windowing_g/bsd_x11_session.cpp)
+   endif()
    set_source_files_properties(../acme_windowing_g/bsd_x11_session.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
@@ -123,6 +137,13 @@ target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
 target_compile_definitions(${PROJECT_NAME} PRIVATE UNICODE)
 target_compile_definitions(${PROJECT_NAME} PRIVATE _UNICODE)
+
+if(TARGET static_${PROJECT_NAME})
+    pkg_check_modules(NETBSD_ACME_GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0 x11 ${APPINDICATOR_PKG_MODULE})
+    target_include_directories(static_${PROJECT_NAME} PRIVATE "$<TARGET_PROPERTY:${PROJECT_NAME},INCLUDE_DIRECTORIES>")
+    target_link_libraries(static_${PROJECT_NAME} PRIVATE
+        static_acme static_gnome_library static_acme_windowing_g PkgConfig::NETBSD_ACME_GTK3)
+endif()
 
 if(BUILD_TESTING)
    add_executable(gtk3_show_after_create_test test/show_after_create.cpp)

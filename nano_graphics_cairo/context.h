@@ -32,6 +32,7 @@ namespace cairo
             cairo_surface_t * m_psurfaceMemory;
             cairo_t * m_pdc;
             bool m_bOwnContext;
+            bool m_bClipSaved = false;
 
             ::pointer < ::nano::graphics::font > m_pfont;
             ::pointer < ::nano::graphics::brush > m_pbrush;
@@ -82,11 +83,15 @@ namespace cairo
 
             ::pixmap pixmap() override;
             void translate(::f64 x, ::f64 y) override;
+            void intersect_clip(const ::f64_rectangle & rectangle) override;
+            void reset_clip() override;
 
             void _set_font();
             void _set_source(const ::color::color & color);
             void _draw_surface(cairo_surface_t * psurface, const ::f64_rectangle & rectangleTarget,
                                const ::f64_rectangle & rectangleSource);
+            void _draw_image(::nano::graphics::image * pimage, const ::f64_rectangle & rectangleTarget,
+                             const ::f64_rectangle & rectangleSource);
 
 
          };

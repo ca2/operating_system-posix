@@ -213,6 +213,7 @@ namespace gtk3
 
 
             void show_window(::user_interface::enum_show_window eshowwindow) override;
+            void display(::e_display edisplay, const ::user::activation & useractivation) override;
 
 
          };
