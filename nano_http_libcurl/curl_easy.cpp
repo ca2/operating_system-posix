@@ -50,7 +50,8 @@ void curl_easy::get(::nano::http::get * pnanohttpget)
    // specify url, callback function to receive response, buffer to hold
    // response and lastly user agent for http request.
    curl_easy_setopt(m_pcurl, CURLOPT_URL, strUrl.c_str());
-   curl_easy_setopt(m_pcurl, CURLOPT_FOLLOWLOCATION, 1);
+   curl_easy_setopt(m_pcurl, CURLOPT_FOLLOWLOCATION, 1L);
+   curl_easy_setopt(m_pcurl, CURLOPT_NOBODY, pnanohttpget->only_headers() ? 1L : 0L);
    curl_easy_setopt(m_pcurl, CURLOPT_WRITEFUNCTION, &curl_easy::s_write_function);
    curl_easy_setopt(m_pcurl, CURLOPT_WRITEDATA, (void *)(::nano::http::get*)pnanohttpget);
    curl_easy_setopt(m_pcurl, CURLOPT_USERAGENT, "nano_http");
