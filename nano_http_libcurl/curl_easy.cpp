@@ -59,22 +59,14 @@ void curl_easy::get(::nano::http::get * pnanohttpget)
    // make the http request.
    auto curl_code = curl_easy_perform(m_pcurl);
 
-   if(curl_code != CURLE_ABORTED_BY_CALLBACK)
+   if (curl_code != CURLE_OK)
    {
-      
-      long lHttpStatusCode = -1;
-
-      curl_easy_getinfo (m_pcurl, CURLINFO_RESPONSE_CODE, &lHttpStatusCode);
-      
-      pnanohttpget->set_status(lHttpStatusCode);
-
+      throw ::exception(::error_failed, ::string("libcurl: ") + curl_easy_strerror(curl_code));
    }
-   else
-   {
 
-      throw ::exception(::error_failed);
-
-   }
+   long lHttpStatusCode = 0;
+   curl_easy_getinfo(m_pcurl, CURLINFO_RESPONSE_CODE, &lHttpStatusCode);
+   pnanohttpget->set_status(lHttpStatusCode);
 
 
 }
