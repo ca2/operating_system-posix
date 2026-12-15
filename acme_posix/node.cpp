@@ -1820,6 +1820,7 @@ namespace acme_posix
       char buffer[buf_size];
 
       char chExitCode = 0;
+      (void) chExitCode;
 
       bool bExit = false;
 
@@ -2572,6 +2573,7 @@ namespace acme_posix
       char buffer[buf_size];
 
       char chExitCode = 0;
+      (void) chExitCode;
 
       bool bExit = false;
 
