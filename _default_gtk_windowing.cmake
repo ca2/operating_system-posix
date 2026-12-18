@@ -11,17 +11,24 @@ if(${HAS_GTK4})
 
    message(STATUS "Setting up GTK4 dependencies.")
 
-   set(default_acme_windowing acme_windowing_gtk4)
+   #set(default_acme_windowing acme_windowing_gtk4)
+   set(default_acme_windowing acme_windowing_wayland)
 
-   set(default_innate_ui innate_ui_gtk4)
+   #set(default_innate_ui innate_ui_gtk4)
 
    set(default_windowing_common windowing_posix)
 
-   set(default_windowing windowing_gtk4)
+   #set(default_windowing windowing_gtk4)
 
-   set(default_operating_ambient operating_ambient_gtk4)
+   set(default_windowing windowing_wayland)
 
-   set(default_node node_gtk4)
+   #set(default_operating_ambient operating_ambient_gtk4)
+
+   set(default_operating_ambient operating_ambient_wayland)
+
+   #set(default_node node_gtk4)
+
+   set(default_node node_wayland)
 
 elseif (${HAS_GTK3})
 
