@@ -21,6 +21,9 @@
 //
 //#define WINDOWING_X11_WINDOW_MEMBER
 ////using htask = pthread_t;
+///
+///
+
 
 
 namespace windowing_wayland
@@ -38,7 +41,6 @@ namespace windowing_wayland
       //XWindowAttributes                            m_attr;
       //XVisualInfo                                  m_visualinfo;
       void *                                       m_pgdkwindow;
-
       //bool                                         m_bPendingConfigureRequest;
       //::pointer<::windowing_wayland::x11data>          m_px11data;
       ::pointer<::windowing_wayland::display>          m_pwaylanddisplay;

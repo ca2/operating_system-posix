@@ -10,7 +10,49 @@ if(${DESKTOP_AMBIENT})
    
    # DESKTOP_AMBIENT are dependant just on linux kernel version and glib version?
 
-   if (${LXQT_DESKTOP})
+
+   if(${WAYLAND_DESKTOP})
+
+
+       if(${LINUX_BASELINE_BUILD})
+
+           set(default_common_windowing "")
+
+           set(default_acme_windowing acme_windowing_jammy_wayland)
+
+           #set(default_innate_ui innate_ui_gtk4)
+
+           set(default_windowing_common windowing_posix)
+
+           set(default_windowing windowing_jammy_wayland)
+
+           set(default_operating_ambient operating_ambient_jammy_wayland)
+
+           set(default_node node_jammy_wayland)
+           set(default_accessibility accessibility_jammy_wayland)
+
+
+
+       else()
+
+           set(default_common_windowing "")
+
+           set(default_acme_windowing acme_windowing_wayland)
+
+           #set(default_innate_ui innate_ui_gtk4)
+
+           set(default_windowing_common windowing_posix)
+
+           set(default_windowing windowing_wayland)
+
+           set(default_operating_ambient operating_ambient_wayland)
+
+           set(default_node node_wayland)
+           set(default_accessibility accessibility_wayland)
+
+       endif()
+
+    elseif (${LXQT_DESKTOP})
 
 
       if(${HAS_LXQ2})

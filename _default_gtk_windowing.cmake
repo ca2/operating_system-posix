@@ -5,11 +5,14 @@ list(APPEND static_app_common_dependencies
    static_node_gtk
    static_node_linux)
 
-set(default_common_windowing acme_windowing_g)
 
 if(${HAS_GTK4})
 
-   message(STATUS "Setting up GTK4 dependencies.")
+   message(STATUS "Setting up GTK4 dependencies (for Jammy BUILD baseline (Ubuntu 22.04) wayland?).")
+
+   set(default_common_windowing acme_windowing_g)
+   set(default_common_windowing "")
+
 
    #set(default_acme_windowing acme_windowing_gtk4)
    set(default_acme_windowing acme_windowing_wayland)
@@ -33,6 +36,9 @@ if(${HAS_GTK4})
 elseif (${HAS_GTK3})
 
    message(STATUS "Setting up GTK3 dependencies.")
+
+   set(default_common_windowing acme_windowing_g)
+
 
    set(default_acme_windowing acme_windowing_gtk3)
 
