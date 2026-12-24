@@ -12,6 +12,7 @@
 #include "aura/user/user/interaction_thread.h"
 #include "aura/user/user/interaction_graphics_thread.h"
 #include "aura/message/user.h"
+#include "aura/windowing/cursor.h"
 
 #include <cstdlib>
 #include <linux/input-event-codes.h>
@@ -27,23 +28,75 @@ namespace windowing_jammy_wayland
    void window::_create_window()
    {
       ::acme_windowing_jammy_wayland::window::_create_window();
+   }
+   void window::on_after_native_create_window()
+   {
       ::cast<::user::interaction> interaction = m_pacmeuserinteraction;
       if (interaction)
       {
-         interaction->send_message(::user::e_message_create, 0, 0);
-         interaction->m_ewindowflag |= e_window_flag_window_created;
-         interaction->set_flag(e_flag_task_started);
+         auto lresult = interaction->send_message(::user::e_message_create, 0, 0);
+         if (lresult == -1)
+         {
+            throw ::exception(error_failed);
+         }
          native_configure(m_sizeWindow.cx, m_sizeWindow.cy);
       }
    }
+   void window::destroy_window()
+   {
+      if (user_interaction())
+         ::windowing_posix::window::destroy_window();
+      else
+         ::acme_windowing_jammy_wayland::window::destroy_window();
+   }
    void window::destroy()
    {
-      m_visible = false;
-      if (m_pacmewindowingjammywaylandwindow) m_pacmewindowingjammywaylandwindow->detach_events();
+      if (!user_interaction())
+      {
+         ::acme_windowing_jammy_wayland::window::destroy_window();
+      }
+      else
+      {
+         m_visible = false;
+         if (m_pacmewindowingjammywaylandwindow) m_pacmewindowingjammywaylandwindow->detach_events();
+      }
+      m_pnanographicscontext.defer_destroy_and_release();
       ::windowing_posix::window::destroy();
+   }
+   void window::set_mouse_capture()
+   {
+      if (user_interaction())
+         ::windowing_posix::window::set_mouse_capture();
+      else
+         ::acme_windowing_jammy_wayland::window::set_mouse_capture();
+   }
+   bool window::has_mouse_capture()
+   {
+      return user_interaction()
+         ? ::windowing_posix::window::has_mouse_capture()
+         : ::acme_windowing_jammy_wayland::window::has_mouse_capture();
+   }
+   bool window::is_mouse_captured()
+   {
+      return user_interaction()
+         ? ::windowing_posix::window::is_mouse_captured()
+         : ::acme_windowing_jammy_wayland::window::is_mouse_captured();
+   }
+   void window::release_mouse_capture()
+   {
+      if (user_interaction())
+         ::windowing_posix::window::release_mouse_capture();
+      else
+         ::acme_windowing_jammy_wayland::window::release_mouse_capture();
    }
    void window::native_configure(int width, int height)
    {
+      if (width <= 0 || height <= 0) return;
+      if (!user_interaction())
+      {
+         ::acme_windowing_jammy_wayland::window::native_configure(width, height);
+         return;
+      }
       ::pointer<window> hold(this);
       auto apply = [hold, width, height] {
          if (!hold->m_visible) return;
@@ -94,7 +147,11 @@ namespace windowing_jammy_wayland
       }
       return true;
    }
-   void window::native_close() { if (auto interaction = user_interaction()) interaction->post_message(::user::e_message_close); }
+   void window::native_close()
+   {
+      if (auto interaction = user_interaction()) interaction->post_message(::user::e_message_close);
+      else ::acme_windowing_jammy_wayland::window::native_close();
+   }
    void window::set_keyboard_focus(::acme::user::interaction * interaction)
    {
       if (m_pacmeuserinteractionKeyboardFocus == interaction) return;
@@ -113,6 +170,11 @@ namespace windowing_jammy_wayland
    }
    void window::native_focus(bool active)
    {
+      if (!user_interaction())
+      {
+         ::acme_windowing_jammy_wayland::window::native_focus(active);
+         return;
+      }
       ::pointer<window> hold(this);
       auto deliver = [hold, active] {
          if (hold->m_focused == active) return;
@@ -156,20 +218,50 @@ namespace windowing_jammy_wayland
       };
       if (m_puserthread) m_puserthread->post(deliver); else deliver();
    }
-   void window::native_motion(double x, double y) { deliver_mouse(::user::e_message_mouse_move, x, y); }
+   void window::native_motion(double x, double y)
+   {
+      if (!user_interaction())
+      {
+         ::acme_windowing_jammy_wayland::window::native_motion(x, y);
+         return;
+      }
+      deliver_mouse(::user::e_message_mouse_move, x, y);
+   }
    void window::native_button(uint32_t button, bool pressed, double x, double y)
    {
+      if (!user_interaction())
+      {
+         ::acme_windowing_jammy_wayland::window::native_button(button, pressed, x, y);
+         return;
+      }
       auto message = pressed ? ::user::e_message_left_button_down : ::user::e_message_left_button_up;
       if (button == BTN_RIGHT) message = pressed ? ::user::e_message_right_button_down : ::user::e_message_right_button_up;
       else if (button == BTN_MIDDLE) message = pressed ? ::user::e_message_middle_button_down : ::user::e_message_middle_button_up;
       else if (button != BTN_LEFT) return;
+      if (pressed)
+      {
+         ::pointer<window> hold(this);
+         auto dismiss = [hold] {
+            if (auto interaction = hold->user_interaction())
+            {
+               auto menua = interaction->m_menua;
+               for (auto & pmenu : menua)
+               {
+                  if (pmenu) pmenu->post_message(::user::e_message_close);
+               }
+            }
+         };
+         if (m_puserthread) m_puserthread->post(dismiss); else dismiss();
+      }
       deliver_mouse(message, x, y);
    }
-   void window::native_scroll(double delta)
+   void window::native_scroll(double delta, double x, double y)
    {
       auto mouse = create_newø<::message::mouse_wheel>();
       mouse->m_eusermessage = ::user::e_message_mouse_wheel;
       mouse->m_pwindow = this; mouse->m_operatingsystemwindow = operating_system_window();
+      mouse->m_pointHost = {int(x), int(y)};
+      mouse->m_pointAbsolute = mouse->m_pointHost;
       mouse->m_Δ = (short)(-delta * 12.0);
       ::pointer<window> hold(this);
       auto deliver = [hold, mouse] {
@@ -179,6 +271,11 @@ namespace windowing_jammy_wayland
    }
    void window::native_key(uint32_t code, uint32_t symbol, bool pressed, const ::string & text, bool allow_text)
    {
+      if (!user_interaction())
+      {
+         ::acme_windowing_jammy_wayland::window::native_key(code, symbol, pressed, text, allow_text);
+         return;
+      }
       auto key = create_newø<::message::key>();
       key->m_eusermessage = pressed ? ::user::e_message_key_down : ::user::e_message_key_up;
       key->m_pwindow = this; key->m_operatingsystemwindow = operating_system_window();
@@ -258,7 +355,23 @@ namespace windowing_jammy_wayland
             interaction->post_message(::user::e_message_show_window, m_visible ? 1 : 0, 0);
       return true;
    }
-   bool window::defer_perform_entire_reposition_process(::user::mouse *) { if (!m_pacmewindowingjammywaylandwindow) return false; m_pacmewindowingjammywaylandwindow->start_move(); return true; }
+   void window::set_mouse_cursor(::windowing::cursor * pcursor)
+   {
+      ::windowing::window::set_mouse_cursor(pcursor);
+      if (m_pacmewindowingjammywaylandwindow)
+      {
+         m_pacmewindowingjammywaylandwindow->set_cursor(pcursor ? pcursor->m_ecursor : e_cursor_default);
+      }
+   }
+
+   bool window::defer_perform_entire_reposition_process(::user::mouse *)
+   {
+      if (!m_pacmewindowingjammywaylandwindow) return false;
+      defer_release_mouse_capture();
+      m_pacmeuserinteractionMouseCapture.release();
+      m_pacmewindowingjammywaylandwindow->start_move();
+      return true;
+   }
    bool window::defer_perform_entire_resizing_process(const ::experience::e_frame & frame, ::user::mouse *)
    {
       if (!m_pacmewindowingjammywaylandwindow) return false;
@@ -268,7 +381,25 @@ namespace windowing_jammy_wayland
       if (frame & ::experience::e_frame_sizing_top) edge |= 1;
       if (frame & ::experience::e_frame_sizing_bottom) edge |= 2;
       if (!edge || (edge & 3) == 3 || (edge & 12) == 12) return false;
+      defer_release_mouse_capture();
+      m_pacmeuserinteractionMouseCapture.release();
       m_pacmewindowingjammywaylandwindow->start_resize(edge); return true;
+   }
+   bool window::should_create_as_popup(::acme_windowing_jammy_wayland::window * & parent, int & anchor_x, int & anchor_y)
+   {
+      auto interaction = user_interaction();
+      if (!interaction || (!interaction->is_menu() && !interaction->m_bToolWindow))
+         return false;
+      ::cast<::acme_windowing_jammy_wayland::window> powner = owner_window();
+      if (!powner || !powner->m_pacmewindowingjammywaylandwindow || !powner->m_visible)
+         return false;
+      parent = powner;
+      anchor_x = m_pointWindow.x;
+      anchor_y = m_pointWindow.y;
+      return true;
+   }
+   void window::defer_show_system_menu(::user::mouse * pmouse)
+   {
    }
    void window::window_update_screen() { if (m_pgraphicsthread) m_pgraphicsthread->post_redraw(); }
 

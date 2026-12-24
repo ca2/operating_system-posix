@@ -1,6 +1,9 @@
 #include "platform.h"
 #include "windowing.h"
+#include "window.h"
+#include "acme/platform/node.h"
 #include "acme/windowing/window.h"
+#include "jammy_desktop_integration.h"
 
 namespace windowing_jammy_wayland
 {
@@ -24,6 +27,14 @@ namespace windowing_jammy_wayland
    void windowing::run() { ::acme_windowing_jammy_wayland::windowing::run(); }
    bool windowing::has_readily_gettable_absolute_coordinates() const { return false; }
 
+   void windowing::clear_active_window(::thread *, ::windowing::window * window)
+   {
+      if (::cast<::acme_windowing_jammy_wayland::window> pwayland = window)
+      {
+         pwayland->m_focused = false;
+      }
+   }
+
    bool windowing::defer_release_mouse_capture(::thread *, ::acme::windowing::window * window)
    {
       if (!m_pacmewindowingwindowMouseCapture || (window && m_pacmewindowingwindowMouseCapture != window))
@@ -31,5 +42,69 @@ namespace windowing_jammy_wayland
 
       m_pacmewindowingwindowMouseCapture.release();
       return true;
+   }
+
+   void windowing::add_window(::acme::windowing::window * pwindow)
+   {
+      if (!pwindow) return;
+      std::lock_guard<std::mutex> lock(m_mutexWindows);
+      m_windowaJammy.add_unique(pwindow);
+   }
+
+   void windowing::erase_window(::acme::windowing::window * pwindow)
+   {
+      if (!pwindow) return;
+      std::lock_guard<std::mutex> lock(m_mutexWindows);
+      m_windowaJammy.erase(pwindow);
+   }
+
+   void windowing::each_window(const ::function<void(::acme::windowing::window *)> & function)
+   {
+      ::pointer_array<::acme::windowing::window> snapshot;
+      {
+         std::lock_guard<std::mutex> lock(m_mutexWindows);
+         snapshot = m_windowaJammy;
+      }
+      for (auto & pwindow : snapshot)
+      {
+         if (!pwindow) continue;
+         try
+         {
+            function(pwindow);
+         }
+         catch (...)
+         {
+         }
+      }
+   }
+
+   bool windowing::dark_mode()
+   {
+      bool bDark = ::windowing_jammy::detect_dark_mode();
+      m_bDarkMode.store(bDark);
+      m_bDarkModeFetched.store(true);
+      return bDark;
+   }
+
+   void windowing::fetch_dark_mode()
+   {
+      bool bDark = ::windowing_jammy::detect_dark_mode();
+      m_bDarkMode.store(bDark);
+      m_bDarkModeFetched.store(true);
+      set_dark_mode_time(::time::now());
+      auto colorBg = bDark ? argb(255, 32, 32, 32) : argb(255, 246, 245, 244);
+      on_system_dark_mode_change(bDark, colorBg);
+   }
+
+   void windowing::set_dark_mode(bool bDarkMode)
+   {
+      ::string strPreferred = node() ? node()->m_strTheme : ::string();
+      ::windowing_jammy::apply_dark_mode(bDarkMode, strPreferred);
+      m_bDarkMode.store(bDarkMode);
+      m_bDarkModeFetched.store(true);
+      set_dark_mode_time(::time::now());
+      auto colorBg = bDarkMode ? argb(255, 32, 32, 32) : argb(255, 246, 245, 244);
+      on_system_dark_mode_change(bDarkMode, colorBg);
+      information() << "windowing_jammy_wayland appearance applied: " << (bDarkMode ? "dark" : "light");
    }
 }

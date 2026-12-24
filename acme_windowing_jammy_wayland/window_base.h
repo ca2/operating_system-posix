@@ -10,6 +10,8 @@
 //
 #pragma once
 
+#include "acme/constant/cursor.h"
+
 
 #include "_.h"
 //#include "windowing_system_wayland/_.h"
@@ -41,7 +43,9 @@ namespace acme_windowing_jammy_wayland
         // False means backpressure, an unconfigured surface, or external ownership.
         bool present(const void * pixels, int width, int height, int stride);
         void start_move();
+        void set_cursor(enum_cursor cursor);
         void start_resize(uint32_t edges);
+        void show_window_menu(int32_t x, int32_t y);
         bool configured() const;
     private:
         friend class runtime;

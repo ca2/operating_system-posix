@@ -39,8 +39,12 @@ namespace acme_windowing_jammy_wayland
         wl_surface * surface = nullptr;
         xdg_surface * shell = nullptr;
         xdg_toplevel * toplevel = nullptr;
+        xdg_popup * popup = nullptr;
         callbacks events;
         int width = 1, height = 1;
+        int popup_width = 0, popup_height = 0;
+        int anchor_x = 0, anchor_y = 0;
+        uint32_t reposition_token = 0;
         std::atomic<bool> ready{false};
         bool visible = false;
         bool hidden = false;

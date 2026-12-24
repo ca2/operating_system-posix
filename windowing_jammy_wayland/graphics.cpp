@@ -35,9 +35,19 @@ namespace windowing_jammy_wayland
    void graphics::on_update_screen(::graphics::buffer_item * item)
    {
       ::cast<::windowing_jammy_wayland::window> window = m_pwindow;
-      if (!window || !window->m_pacmewindowingjammywaylandwindow || !item || !item->m_pimageBufferItem) return;
-      auto image = item->m_pimageBufferItem->map();
+      if (!window || !item || window->has_destroying_flag() || window->has_finishing_flag()) return;
+      auto interaction = window->user_interaction();
+      if (!interaction || interaction->has_destroying_flag() || interaction->has_finishing_flag()) return;
+      auto pnative = window->m_pacmewindowingjammywaylandwindow;
+      auto pimage = item->m_pimageBufferItem;
+      if (!pnative || !pimage.ok()) return;
+      if (!window->m_visible)
+      {
+         if (!interaction->const_layout().sketch().is_screen_visible()) return;
+         window->show_window(::user_interface::e_show_window_show_normal);
+      }
+      auto image = pimage->map(::image::e_map_read_only);
       if (!image || !image->data()) return;
-      window->m_pacmewindowingjammywaylandwindow->present(image->data(), image->width(), image->height(), image->m_iScan);
+      pnative->present(image->data(), image->width(), image->height(), image->m_iScan);
    }
 }

@@ -10,6 +10,7 @@
 #include "aura/windowing/icon.h"
 #include "aura/windowing/cursor.h"
 #include "aura/user/user/text_composition_client.h"
+#include "node_jammy_wayland/jammy_notify_icon.h"
 
 
 
@@ -71,4 +72,5 @@ IMPLEMENT_FACTORY(windowing_jammy_wayland)
     pfactory->add_factory_item<::windowing::cursor>();
     pfactory->add_factory_item<::user::text_composition_client>();
     pfactory->add_factory_item<::windowing_jammy_wayland::copydesk, ::user::copydesk>();
+    pfactory->add_factory_item<::node_jammy::notify_icon, ::user::notify_icon>();
 }

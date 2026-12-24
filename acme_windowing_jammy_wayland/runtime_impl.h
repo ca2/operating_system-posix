@@ -55,6 +55,10 @@ namespace acme_windowing_jammy_wayland
         wl_keyboard * keyboard = nullptr;
         wl_cursor_theme * cursor_theme = nullptr;
         wl_surface * cursor_surface = nullptr;
+        wl_cursor * applied_cursor = nullptr;
+        uint32_t pointer_enter_serial = 0;
+
+        void set_pointer_cursor(const char * name);
         xkb_context * xkb = nullptr;
         xkb_keymap * keymap = nullptr;
         xkb_state * keyboard_state = nullptr;
@@ -63,6 +67,7 @@ namespace acme_windowing_jammy_wayland
         ::map<uint32_t, uint32_t> pressed_keys;
         double pointer_x = 0, pointer_y = 0;
         uint32_t serial = 0;
+        uint32_t button_press_serial = 0;
         ::map<uint32_t, ::pointer<output_state>> outputs;
         std::thread thread;
         std::atomic<bool> running{true};

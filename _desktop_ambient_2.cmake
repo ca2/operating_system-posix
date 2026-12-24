@@ -18,18 +18,18 @@ if(${DESKTOP_AMBIENT})
 
            set(default_common_windowing "")
 
-           set(default_acme_windowing acme_windowing_jammy_wayland)
+           set(default_acme_windowing acme_windowing_jammy_wayland acme_windowing_jammy_x11)
 
-           #set(default_innate_ui innate_ui_gtk4)
+           set(default_innate_ui innate_ui_berg innate_ui_micro)
 
            set(default_windowing_common windowing_posix)
 
-           set(default_windowing windowing_jammy_wayland)
+           set(default_windowing windowing_jammy_wayland windowing_jammy_x11)
 
-           set(default_operating_ambient operating_ambient_jammy_wayland)
+           set(default_operating_ambient operating_ambient_jammy_wayland operating_ambient_jammy_x11)
 
-           set(default_node node_jammy_wayland)
-           set(default_accessibility accessibility_jammy_wayland)
+           set(default_node node_jammy_wayland node_jammy_x11)
+           set(default_accessibility accessibility_jammy_wayland accessibility_jammy_x11)
 
 
 
@@ -39,7 +39,7 @@ if(${DESKTOP_AMBIENT})
 
            set(default_acme_windowing acme_windowing_wayland)
 
-           #set(default_innate_ui innate_ui_gtk4)
+           set(default_innate_ui innate_ui_berg innate_ui_micro)
 
            set(default_windowing_common windowing_posix)
 

@@ -108,22 +108,41 @@ namespace acme_windowing_jammy_wayland
       try { function(std::forward<Args>(args)...); }
       catch (...) { std::fprintf(stderr, "Wayland event: application callback failed\n"); }
    }
-   static void pointer_enter(void * data, wl_pointer * pointer, uint32_t serial, wl_surface * surface, wl_fixed_t x, wl_fixed_t y)
+   void runtime::impl::set_pointer_cursor(const char * name)
    {
-      auto s = static_cast<runtime::impl *>(data); s->serial = serial; s->pointer_window = find_window(s, surface);
-      s->pointer_x = wl_fixed_to_double(x); s->pointer_y = wl_fixed_to_double(y);
-      if (s->cursor_theme && s->cursor_surface)
-      {
-         auto cursor = wl_cursor_theme_get_cursor(s->cursor_theme, "left_ptr");
-         if (cursor && cursor->image_count)
-         {
-            auto image = cursor->images[0];
-            wl_pointer_set_cursor(pointer, serial, s->cursor_surface, image->hotspot_x, image->hotspot_y);
-            wl_surface_attach(s->cursor_surface, wl_cursor_image_get_buffer(image), 0, 0);
-            wl_surface_damage(s->cursor_surface, 0, 0, image->width, image->height);
-            wl_surface_commit(s->cursor_surface);
-         }
-      }
+      if (!pointer || !cursor_theme || !cursor_surface)
+         return;
+
+      auto cursor = wl_cursor_theme_get_cursor(cursor_theme, name);
+      if (!cursor || !cursor->image_count)
+         cursor = wl_cursor_theme_get_cursor(cursor_theme, "left_ptr");
+      if (!cursor || !cursor->image_count || cursor == applied_cursor)
+         return;
+
+      auto image = cursor->images[0];
+      auto buffer = wl_cursor_image_get_buffer(image);
+      if (!buffer)
+         return;
+
+      wl_pointer_set_cursor(pointer, pointer_enter_serial, cursor_surface, image->hotspot_x, image->hotspot_y);
+      wl_surface_attach(cursor_surface, buffer, 0, 0);
+      wl_surface_damage(cursor_surface, 0, 0, image->width, image->height);
+      wl_surface_commit(cursor_surface);
+      applied_cursor = cursor;
+   }
+
+   static void pointer_enter(void * data, wl_pointer *, uint32_t serial, wl_surface * surface, wl_fixed_t x, wl_fixed_t y)
+   {
+      auto s = static_cast<runtime::impl *>(data);
+      s->serial = serial;
+      s->pointer_enter_serial = serial;
+      s->pointer_window = find_window(s, surface);
+      s->pointer_x = wl_fixed_to_double(x);
+      s->pointer_y = wl_fixed_to_double(y);
+      s->applied_cursor = nullptr;
+      s->set_pointer_cursor("left_ptr");
+      if (auto w = s->pointer_window)
+         notify(w->events.motion, s->pointer_x, s->pointer_y);
    }
    static void pointer_leave(void * data, wl_pointer *, uint32_t, wl_surface *) { static_cast<runtime::impl *>(data)->pointer_window = nullptr; }
    static void pointer_motion(void * data, wl_pointer *, uint32_t, wl_fixed_t x, wl_fixed_t y)
@@ -135,12 +154,16 @@ namespace acme_windowing_jammy_wayland
       if (auto w = s->pointer_window)
       {
          const bool pressed = state == WL_POINTER_BUTTON_STATE_PRESSED;
-         if (pressed) s->clipboard_selection.input_serial = serial;
+         if (pressed)
+         {
+            s->button_press_serial = serial;
+            s->clipboard_selection.input_serial = serial;
+         }
          notify(w->events.button, button, pressed, s->pointer_x, s->pointer_y);
       }
    }
    static void pointer_axis(void * data, wl_pointer *, uint32_t, uint32_t axis, wl_fixed_t value)
-   { auto s = static_cast<runtime::impl *>(data); auto w = s->pointer_window; if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL && w) notify(w->events.scroll, wl_fixed_to_double(value)); }
+   { auto s = static_cast<runtime::impl *>(data); auto w = s->pointer_window; if (axis == WL_POINTER_AXIS_VERTICAL_SCROLL && w) notify(w->events.scroll, wl_fixed_to_double(value), s->pointer_x, s->pointer_y); }
    static void pointer_frame(void *, wl_pointer *) {}
    static void pointer_axis_source(void *, wl_pointer *, uint32_t) {}
    static void pointer_axis_stop(void *, wl_pointer *, uint32_t, uint32_t) {}
@@ -406,6 +429,12 @@ namespace acme_windowing_jammy_wayland
    { auto w = static_cast<window_base::impl *>(data); if (width > 0) w->width = width; if (height > 0) w->height = height; }
    static void toplevel_close(void * data, xdg_toplevel *) { auto w = static_cast<window_base::impl *>(data); notify(w->events.close); }
    static const xdg_toplevel_listener toplevel_listener = {toplevel_configure, toplevel_close};
+   static void popup_configure(void * data, xdg_popup *, int32_t, int32_t, int32_t width, int32_t height)
+   { auto w = static_cast<window_base::impl *>(data); if (width > 0) w->width = width; if (height > 0) w->height = height; }
+   static void popup_done(void * data, xdg_popup *)
+   { auto w = static_cast<window_base::impl *>(data); notify(w->events.close); }
+   static void popup_repositioned(void *, xdg_popup *, uint32_t) {}
+   static const xdg_popup_listener popup_listener = {popup_configure, popup_done, popup_repositioned};
 
 
    ::pointer<window_base> runtime::create_window(int width, int height, const ::string & title, const ::string & appId, callbacks events)
@@ -424,6 +453,46 @@ namespace acme_windowing_jammy_wayland
          // can synchronously request a drawable surface on another thread.
          if (wl_display_roundtrip(state->display) < 0 || !w->ready)
             throw std::runtime_error("Wayland initial surface configure failed");
+         result = allocateø window_base(::transfer(w));
+      });
+      return result;
+   }
+
+   ::pointer<window_base> runtime::create_popup(window_base * parent, int anchor_x, int anchor_y, int width, int height, callbacks events)
+   {
+      ::pointer<window_base> result;
+      send([&] {
+         if (!parent || !parent->state || !parent->state->shell)
+            throw std::runtime_error("Wayland popup parent surface is missing");
+         auto w = create_newø<window_base::impl>();
+         w->owner = this;
+         w->width = std::max(1, width);
+         w->height = std::max(1, height);
+         w->popup_width = w->width;
+         w->popup_height = w->height;
+         w->anchor_x = anchor_x;
+         w->anchor_y = anchor_y;
+         w->events = std::move(events);
+         w->surface = wl_compositor_create_surface(state->compositor);
+         w->shell = xdg_wm_base_get_xdg_surface(state->shell, w->surface);
+         auto positioner = xdg_wm_base_create_positioner(state->shell);
+         xdg_positioner_set_size(positioner, w->width, w->height);
+         xdg_positioner_set_anchor_rect(positioner, anchor_x, anchor_y, 1, 1);
+         xdg_positioner_set_anchor(positioner, XDG_POSITIONER_ANCHOR_BOTTOM_LEFT);
+         xdg_positioner_set_gravity(positioner, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
+         xdg_positioner_set_constraint_adjustment(positioner,
+            XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X |
+            XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y |
+            XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X |
+            XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y);
+         w->popup = xdg_surface_get_popup(w->shell, parent->state->shell, positioner);
+         xdg_positioner_destroy(positioner);
+         xdg_surface_add_listener(w->shell, &surface_listener, w.get());
+         xdg_popup_add_listener(w->popup, &popup_listener, w.get());
+         state->windows[w->surface] = w.get();
+         wl_surface_commit(w->surface);
+         if (wl_display_roundtrip(state->display) < 0 || !w->ready)
+            throw std::runtime_error("Wayland initial popup configure failed");
          result = allocateø window_base(::transfer(w));
       });
       return result;

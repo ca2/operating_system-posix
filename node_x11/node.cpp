@@ -457,9 +457,7 @@ namespace node_x11
    void node::defer_innate_ui()
    {
 
-      auto pfactory = system()->factory("innate_ui", "gtk3");
-
-      pfactory->merge_to_global_factory();
+      ::apex::node::defer_innate_ui();
 
    }
 

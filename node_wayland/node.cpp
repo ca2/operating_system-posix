@@ -1202,9 +1202,7 @@ namespace node_gtk4
    void node::defer_innate_ui()
    {
 
-      auto pfactory = system()->factory("innate_ui", "gtk4");
-
-      pfactory->merge_to_global_factory();
+      ::apex::node::defer_innate_ui();
 
    }
 

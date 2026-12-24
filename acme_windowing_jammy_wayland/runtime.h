@@ -35,7 +35,7 @@ namespace acme_windowing_jammy_wayland
       ::function<void()> close;
       ::function<void(double, double)> motion;
       ::function<void(uint32_t, bool, double, double)> button;
-      ::function<void(double)> scroll;
+      ::function<void(double, double, double)> scroll;
       ::function<void(uint32_t, uint32_t, bool, const string &, bool)> key;
       ::function<void(bool)> focus;
    };
@@ -61,6 +61,8 @@ namespace acme_windowing_jammy_wayland
       ::array<output> outputs();
       ::pointer<window_base> create_window(int width, int height,
          const string & title, const string & appId, callbacks events);
+      ::pointer<window_base> create_popup(window_base * parent,
+         int anchor_x, int anchor_y, int width, int height, callbacks events);
       void send(::function<void()> function);
       void post(::function<void()> function);
       bool is_current() const;
