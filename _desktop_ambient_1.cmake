@@ -8,7 +8,9 @@ if(DESKTOP_AMBIENT)
 
    message(STATUS "DESKTOP_AMBIENT is set")
 
-   # Clear prior selection in case this file is included more than once.
+
+
+       # Clear prior selection in case this file is included more than once.
    set(LXQT_DESKTOP FALSE)
    set(KDE_DESKTOP FALSE)
    set(GNOME_DESKTOP FALSE)
@@ -18,6 +20,7 @@ if(DESKTOP_AMBIENT)
    set(XCINNAMON_DESKTOP FALSE)
    set(LABWC_DESKTOP FALSE)
    set(GTK_BASED_DESKTOP FALSE)
+   set(WAYLAND_DESKTOP FALSE)
    set(DESKTOP_ENVIRONMENT_NAME "")
    
 
@@ -58,7 +61,13 @@ if(DESKTOP_AMBIENT)
 
    message(STATUS "CA2_DESKTOP_IDENTIFIERS is ${CA2_DESKTOP_IDENTIFIERS}")
 
-   if("lxqt" IN_LIST CA2_DESKTOP_IDENTIFIERS)
+   if(${LINUX_BASELINE_BUILD})
+
+       set(WAYLAND_DESKTOP TRUE)
+       message(STATUS "System is Wayland")
+       set(DESKTOP_ENVIRONMENT_NAME "wayland")
+
+   elseif("lxqt" IN_LIST CA2_DESKTOP_IDENTIFIERS)
 
       set(LXQT_DESKTOP TRUE)
       message(STATUS "System is LXQt")
@@ -123,8 +132,11 @@ if(DESKTOP_AMBIENT)
 
    endif ()
 
+   if(WAYLAND_DESKTOP)
 
-   if(LXQT_DESKTOP)
+       include("${CMAKE_CURRENT_LIST_DIR}/_wayland_desktop.cmake")
+
+   elseif(LXQT_DESKTOP)
 
       include("${CMAKE_CURRENT_LIST_DIR}/_lxq_desktop.cmake")
 
@@ -142,7 +154,9 @@ if(DESKTOP_AMBIENT)
 
    # Report the selected desktop and the backend version determined above.
    # GTK's release is a toolkit version, not the desktop's own release.
-   if(LXQT_DESKTOP)
+   if(WAYLAND_DESKTOP)
+       message(STATUS "Desktop ambient selection: Wayland")
+   elseif(LXQT_DESKTOP)
       message(STATUS "Desktop ambient selection: desktop=${DESKTOP_ENVIRONMENT_NAME}; LXQt version=${LXQ_RELEASE}; ambient major=${LXQ_RELEASE_MAJOR}")
    elseif(KDE_DESKTOP)
       message(STATUS "Desktop ambient selection: desktop=${DESKTOP_ENVIRONMENT_NAME}; Plasma version=${PLASMA_RELEASE}; ambient major=${PLASMA_RELEASE_MAJOR}")

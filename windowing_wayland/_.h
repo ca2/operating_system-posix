@@ -1,9 +1,10 @@
 #pragma once
 
 
+#include "acme_windowing_wayland/_.h"
 #include "windowing_posix/_.h"
-#include "windowing_system_wayland/_.h"
-#include "nano_user_wayland/_.h"
+//#include "windowing_system_wayland/_.h"
+//#include "nano_user_wayland/_.h"
 
 
 #if defined(_windowing_wayland_project)
@@ -29,7 +30,7 @@ namespace windowing_wayland
 } // namespace node_gnome
 
 
-#include "nano_user_wayland/_.h"
+//#include "nano_user_wayland/_.h"
 
 
 

@@ -1,5 +1,5 @@
 // Exercise the real protocol callbacks without requiring desktop input injection.
-#include "../native/runtime.cpp"
+#include "../native/jammy_runtime.cpp"
 #include <xkbcommon/xkbcommon-keysyms.h>
 #include <cstdlib>
 #include <vector>
@@ -10,7 +10,7 @@ int main()
  using namespace ca2_wayland;
  std::vector<event> events;
  window::impl window{};
- runtime::impl state{};
+ jammy_runtime::impl state{};
  state.xkb=xkb_context_new(XKB_CONTEXT_NO_FLAGS);
  xkb_rule_names names{};names.layout="us";
  state.keymap=xkb_keymap_new_from_names(state.xkb,&names,XKB_KEYMAP_COMPILE_NO_FLAGS);
