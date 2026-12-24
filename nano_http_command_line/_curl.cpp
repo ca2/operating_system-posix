@@ -48,7 +48,7 @@ namespace command_line
 
             ::string strUrl(url.as_string());
 
-            strCommand = "curl -A \""  + strUserAgent +  "\" --http1.1 --silent --show-error -I \"" + strUrl + "\"";
+            strCommand = "curl -A \""  + strUserAgent +  "\" --http1.1 --connect-timeout 10 --retry 3 --retry-delay 1 --retry-connrefused --silent --show-error -I \"" + strUrl + "\"";
 
             auto timeStart = ::time::now();
 
@@ -223,7 +223,7 @@ namespace command_line
 
             //strCommand.format("curl -A \"{}\" --http1.1 -Ls -o /dev/null -w %{{url_effective}} \"{}\"", strUserAgent, strSourceUrl);
 
-            strCommand.format("curl -A \"{}\" --http1.1 -ILs -o /dev/null -w %{{url_effective}} \"{}\"", strUserAgent, strSourceUrl);
+            strCommand.format("curl -A \"{}\" --http1.1 --connect-timeout 10 --retry 3 --retry-delay 1 --retry-connrefused -ILs -o /dev/null -w %{{url_effective}} \"{}\"", strUserAgent, strSourceUrl);
 
             print_line(strCommand);
 
@@ -278,7 +278,7 @@ namespace command_line
 
             ::string strCommand;
 
-            strCommand.format("curl -s -S -i -A \"{}\" --http1.0 \"{}\"", strUserAgent, strUrl);
+            strCommand.format("curl -s -S -i -A \"{}\" --http1.0 --connect-timeout 10 --retry 3 --retry-delay 1 --retry-connrefused \"{}\"", strUserAgent, strUrl);
 
             auto timeStart = ::time::now();
 
@@ -372,7 +372,7 @@ namespace command_line
 
             }
 
-            strCommand.formatf("curl --http1.1 -fL -D - -A \"%s\" \"%s\" -o \"%s\"", strUserAgent.c_str(), strUrl.c_str(), path.c_str());
+            strCommand.formatf("curl --http1.1 --connect-timeout 10 --retry 3 --retry-delay 1 --retry-connrefused -fL -D - -A \"%s\" \"%s\" -o \"%s\"", strUserAgent.c_str(), strUrl.c_str(), path.c_str());
 
             _report_download_status(set, "Downloading via curl: " + strUrl);
 

@@ -577,6 +577,36 @@ namespace x11
          }
 
 
+         void windowing::_did_finish_launching()
+         {
+
+            if (m_papplication && !m_papplication->is_task_set2())
+            {
+
+               m_papplication->prepare_application();
+
+            }
+
+            system()->on_open_untitled_file();
+
+         }
+
+
+         void windowing::windowing_post_quit()
+         {
+
+            ::cast < ::x11::acme::windowing::display > pdisplay = acme_display();
+
+            if (pdisplay)
+            {
+
+               pdisplay->m_bUnhook = true;
+
+            }
+
+         }
+
+
          //void windowing::windowing_application_main_loop()
          void windowing::run()
          {

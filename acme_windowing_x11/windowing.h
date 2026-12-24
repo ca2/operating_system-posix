@@ -57,6 +57,8 @@ namespace x11
             //void windowing_application_main_loop() override;
 
 
+            void _did_finish_launching() override;
+            void windowing_post_quit() override;
             void run() override;
 
 
