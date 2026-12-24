@@ -1168,6 +1168,8 @@ namespace x11
 
                XDestroyWindow(m_px11display->m_pDisplay, m_window);
 
+               XFlush(m_px11display->m_pDisplay);
+
                m_window = 0;
 
             }
