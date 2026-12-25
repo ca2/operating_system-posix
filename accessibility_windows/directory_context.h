@@ -63,8 +63,8 @@ namespace acme_windows
 
       virtual ::file::path module();
       //virtual ::file::path ca2module();
-      virtual ::file::path time_square(const ::scoped_string & scopedstrPrefix = nullptr, const ::scoped_string & scopedstrSuffix = nullptr);
-      virtual ::file::path time_log();
+      //virtual ::file::path time_square(const ::scoped_string & scopedstrPrefix = nullptr, const ::scoped_string & scopedstrSuffix = nullptr);
+      //virtual ::file::path time_log();
 
 
       virtual ::file::path trash_that_is_not_trash(const ::file::path & path);

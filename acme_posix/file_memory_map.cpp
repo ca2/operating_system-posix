@@ -157,7 +157,9 @@ namespace acme_posix
 
       strMutex = m_strName + "-mutex";
 
-      set_synchronization(allocateø ::parallelization::mutex(m_papplication, false, strMutex, nullptr));
+      auto pplatformapplication = platform_application();
+
+      set_synchronization(allocateø ::parallelization::mutex(pplatformapplication, false, strMutex, nullptr));
 
       return true;
 

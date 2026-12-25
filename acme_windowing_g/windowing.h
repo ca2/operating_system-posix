@@ -58,7 +58,7 @@ namespace g
 
             ::string get_version() override;
 
-            void move_to_trash(const ::file::path & path) override;
+            void recycle(const ::file::path & path) override;
 
 
             //virtual void _hook_system_theme_change_callbacks();

@@ -40,7 +40,7 @@ namespace g
          }
 
 
-         void windowing::move_to_trash(const ::file::path & path)
+         void windowing::recycle(const ::file::path & path)
          {
 
             if (path.is_empty())
