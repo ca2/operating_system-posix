@@ -120,10 +120,10 @@ namespace acme_posix
    }
 
 
-   void file_context::move_to_trash(const ::file::path & path)
+   void file_context::recycle(const ::file::path & path)
    {
 
-      system()->acme_windowing()->move_to_trash(path);
+      system()->acme_windowing()->recycle(path);
 
    }
 

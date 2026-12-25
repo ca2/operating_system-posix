@@ -25,8 +25,8 @@ namespace acme_posix
 
       void erase(const ::file::path & path) override;
 
-      using ::file_context::move_to_trash;
-      void move_to_trash(const ::file::path & path) override;
+      using ::file_context::recycle;
+      void recycle(const ::file::path & path) override;
 
       //::file::path dropbox_client() override;
 

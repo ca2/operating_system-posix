@@ -178,7 +178,7 @@ namespace node_gtk4
 //
 //      string strUrl = "https://ca2.site/matter/" + strFolder + strFile;
 //
-//      strFile = Context.directory()->appdata() / strFolder / strFile;
+//      strFile = Context.pplatformapplication->appdata() / strFolder / strFile;
 //
 //      int iRetry = 3;
 //

@@ -942,22 +942,22 @@ namespace acme_windows
    //}
 
 
-   ::file::path directory_context::time_square(const ::scoped_string & scopedstrPrefix, const ::scoped_string & scopedstrSuffix)
-   {
-
-      __UNREFERENCED_PARAMETER(scopedstrPrefix);
-      __UNREFERENCED_PARAMETER(scopedstrSuffix);
-      return time() / "time";
-
-   }
-
-
-   ::file::path directory_context::time_log()
-   {
-
-      return appdata() / "log";
-
-   }
+   // ::file::path directory_context::time_square(const ::scoped_string & scopedstrPrefix, const ::scoped_string & scopedstrSuffix)
+   // {
+   //
+   //    __UNREFERENCED_PARAMETER(scopedstrPrefix);
+   //    __UNREFERENCED_PARAMETER(scopedstrSuffix);
+   //    return time() / "time";
+   //
+   // }
+   //
+   //
+   // ::file::path directory_context::time_log()
+   // {
+   //
+   //    return appdata() / "log";
+   //
+   // }
 
 
    //void directory_context::create(const ::file::path & path)
