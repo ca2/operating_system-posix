@@ -7,7 +7,9 @@
 #include <glib.h>
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 
@@ -227,6 +229,701 @@ namespace windowing_jammy
       {
          return str.size() >= prefix.size()
             && str.compare(0, prefix.size(), prefix) == 0;
+      }
+
+
+      std::string unquote_ini_value(const std::string & raw)
+      {
+         std::string s = trim_copy(raw);
+         if (s.size() >= 2 && s.front() == '"' && s.back() == '"')
+         {
+            std::string out;
+            out.reserve(s.size() - 2);
+            for (size_t i = 1; i + 1 < s.size(); ++i)
+            {
+               if (s[i] == '\\' && i + 2 < s.size())
+               {
+                  char next = s[i + 1];
+                  if (next == '"' || next == '\\')
+                  {
+                     out.push_back(next);
+                     ++i;
+                     continue;
+                  }
+               }
+               out.push_back(s[i]);
+            }
+            return out;
+         }
+         return s;
+      }
+
+
+      bool read_ini_value(
+         const std::string & filePath,
+         const std::string & section,
+         const std::string & key,
+         std::string & outValue)
+      {
+         gchar * contents = nullptr;
+         gsize length = 0;
+         if (!g_file_get_contents(filePath.c_str(), &contents, &length, nullptr) || !contents)
+         {
+            return false;
+         }
+
+         std::string text(contents, length);
+         g_free(contents);
+
+         std::string currentSection;
+         size_t pos = 0;
+         while (pos < text.size())
+         {
+            size_t nl = text.find('\n', pos);
+            if (nl == std::string::npos) nl = text.size();
+            std::string line = text.substr(pos, nl - pos);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            pos = nl + 1;
+
+            std::string trimmed = trim_copy(line);
+            if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';')
+            {
+               continue;
+            }
+            if (trimmed.size() >= 2 && trimmed.front() == '[' && trimmed.back() == ']')
+            {
+               currentSection = trim_copy(trimmed.substr(1, trimmed.size() - 2));
+               continue;
+            }
+            if (currentSection == section)
+            {
+               size_t eq = line.find('=');
+               if (eq != std::string::npos && trim_copy(line.substr(0, eq)) == key)
+               {
+                  outValue = unquote_ini_value(line.substr(eq + 1));
+                  return true;
+               }
+            }
+         }
+
+         return false;
+      }
+
+
+      std::vector<std::pair<std::string, std::string>> read_ini_section(
+         const std::string & filePath,
+         const std::string & section)
+      {
+         std::vector<std::pair<std::string, std::string>> entries;
+         gchar * contents = nullptr;
+         gsize length = 0;
+         if (!g_file_get_contents(filePath.c_str(), &contents, &length, nullptr) || !contents)
+         {
+            return entries;
+         }
+
+         std::string text(contents, length);
+         g_free(contents);
+
+         std::string currentSection;
+         size_t pos = 0;
+         while (pos < text.size())
+         {
+            size_t nl = text.find('\n', pos);
+            if (nl == std::string::npos) nl = text.size();
+            std::string line = text.substr(pos, nl - pos);
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            pos = nl + 1;
+
+            std::string trimmed = trim_copy(line);
+            if (trimmed.empty() || trimmed[0] == '#' || trimmed[0] == ';')
+            {
+               continue;
+            }
+            if (trimmed.size() >= 2 && trimmed.front() == '[' && trimmed.back() == ']')
+            {
+               currentSection = trim_copy(trimmed.substr(1, trimmed.size() - 2));
+               continue;
+            }
+            if (currentSection == section)
+            {
+               size_t eq = line.find('=');
+               if (eq != std::string::npos)
+               {
+                  std::string k = trim_copy(line.substr(0, eq));
+                  if (!k.empty())
+                  {
+                     entries.emplace_back(std::move(k), unquote_ini_value(line.substr(eq + 1)));
+                  }
+               }
+            }
+         }
+
+         return entries;
+      }
+
+
+      struct IniSectionUpdate
+      {
+         std::string section;
+         std::vector<std::pair<std::string, std::string>> entries;
+      };
+
+
+      bool write_ini_sections(const std::string & filePath, const std::vector<IniSectionUpdate> & sectionUpdates)
+      {
+         gchar * dir = g_path_get_dirname(filePath.c_str());
+         if (dir)
+         {
+            if (g_mkdir_with_parents(dir, 0700) != 0)
+            {
+               g_free(dir);
+               return false;
+            }
+            g_free(dir);
+         }
+
+         std::vector<std::string> lines;
+         gchar * contents = nullptr;
+         gsize length = 0;
+         if (g_file_get_contents(filePath.c_str(), &contents, &length, nullptr) && contents)
+         {
+            std::string text(contents, length);
+            g_free(contents);
+            size_t pos = 0;
+            while (pos < text.size())
+            {
+               size_t nl = text.find('\n', pos);
+               if (nl == std::string::npos) nl = text.size();
+               std::string line = text.substr(pos, nl - pos);
+               if (!line.empty() && line.back() == '\r') line.pop_back();
+               lines.push_back(std::move(line));
+               pos = nl + 1;
+            }
+         }
+
+         for (const auto & update : sectionUpdates)
+         {
+            if (update.entries.empty()) continue;
+
+            std::vector<bool> applied(update.entries.size(), false);
+            bool sectionFound = false;
+            bool inSection = false;
+            size_t insertPos = lines.size();
+
+            for (size_t i = 0; i < lines.size(); ++i)
+            {
+               std::string trimmed = trim_copy(lines[i]);
+               if (trimmed.size() >= 2 && trimmed.front() == '[' && trimmed.back() == ']')
+               {
+                  if (inSection)
+                  {
+                     insertPos = i;
+                     while (insertPos > 0 && trim_copy(lines[insertPos - 1]).empty())
+                     {
+                        --insertPos;
+                     }
+                     inSection = false;
+                     break;
+                  }
+                  if (trim_copy(trimmed.substr(1, trimmed.size() - 2)) == update.section)
+                  {
+                     sectionFound = true;
+                     inSection = true;
+                  }
+                  continue;
+               }
+
+               if (inSection && !trimmed.empty() && trimmed[0] != '#' && trimmed[0] != ';')
+               {
+                  size_t eq = lines[i].find('=');
+                  if (eq != std::string::npos)
+                  {
+                     std::string k = trim_copy(lines[i].substr(0, eq));
+                     for (size_t u = 0; u < update.entries.size(); ++u)
+                     {
+                        if (k == update.entries[u].first)
+                        {
+                           lines[i] = update.entries[u].first + "=" + update.entries[u].second;
+                           applied[u] = true;
+                           break;
+                        }
+                     }
+                  }
+               }
+            }
+
+            if (sectionFound)
+            {
+               if (inSection)
+               {
+                  insertPos = lines.size();
+                  while (insertPos > 0 && trim_copy(lines[insertPos - 1]).empty())
+                  {
+                     --insertPos;
+                  }
+               }
+               std::vector<std::string> toInsert;
+               for (size_t u = 0; u < update.entries.size(); ++u)
+               {
+                  if (!applied[u])
+                  {
+                     toInsert.push_back(update.entries[u].first + "=" + update.entries[u].second);
+                  }
+               }
+               if (!toInsert.empty())
+               {
+                  lines.insert(lines.begin() + static_cast<std::ptrdiff_t>(insertPos), toInsert.begin(), toInsert.end());
+               }
+            }
+            else
+            {
+               if (!lines.empty() && !trim_copy(lines.back()).empty())
+               {
+                  lines.emplace_back();
+               }
+               lines.push_back("[" + update.section + "]");
+               for (const auto & kv : update.entries)
+               {
+                  lines.push_back(kv.first + "=" + kv.second);
+               }
+            }
+         }
+
+         std::string out;
+         for (const auto & line : lines)
+         {
+            out += line;
+            out.push_back('\n');
+         }
+
+         return g_file_set_contents(filePath.c_str(), out.c_str(), static_cast<gssize>(out.size()), nullptr) == TRUE;
+      }
+
+
+      std::vector<std::string> xdg_config_search_dirs()
+      {
+         std::vector<std::string> dirs;
+         if (const gchar * userDir = g_get_user_config_dir(); userDir && *userDir)
+         {
+            dirs.emplace_back(userDir);
+         }
+         const gchar * const * sysDirs = g_get_system_config_dirs();
+         if (sysDirs)
+         {
+            for (const gchar * const * p = sysDirs; *p; ++p)
+            {
+               if (**p)
+               {
+                  std::string d(*p);
+                  if (std::find(dirs.begin(), dirs.end(), d) == dirs.end())
+                  {
+                     dirs.push_back(std::move(d));
+                  }
+               }
+            }
+         }
+         return dirs;
+      }
+
+
+      std::vector<std::string> xdg_data_search_dirs()
+      {
+         std::vector<std::string> dirs;
+         if (const gchar * userDir = g_get_user_data_dir(); userDir && *userDir)
+         {
+            dirs.emplace_back(userDir);
+         }
+         const gchar * const * sysDirs = g_get_system_data_dirs();
+         if (sysDirs)
+         {
+            for (const gchar * const * p = sysDirs; *p; ++p)
+            {
+               if (**p)
+               {
+                  std::string d(*p);
+                  if (std::find(dirs.begin(), dirs.end(), d) == dirs.end())
+                  {
+                     dirs.push_back(std::move(d));
+                  }
+               }
+            }
+         }
+         return dirs;
+      }
+
+
+      std::string build_path(const std::string & base, const char * rel1, const char * rel2 = nullptr, const char * rel3 = nullptr)
+      {
+         gchar * joined = g_build_filename(base.c_str(), rel1, rel2, rel3, nullptr);
+         std::string result = joined ? joined : "";
+         g_free(joined);
+         return result;
+      }
+
+
+      bool is_dark_hex_color(const std::string & rawHex, bool & bDarkOut)
+      {
+         std::string s = trim_copy(rawHex);
+         if (!s.empty() && s.front() == '#') s.erase(0, 1);
+         if (s.size() == 8)
+         {
+            // #AARRGGBB -> RRGGBB
+            s = s.substr(2);
+         }
+         if (s.size() != 6) return false;
+
+         unsigned int r = 0, g = 0, b = 0;
+         if (std::sscanf(s.c_str(), "%2x%2x%2x", &r, &g, &b) != 3)
+         {
+            return false;
+         }
+         double luminance = 0.299 * static_cast<double>(r) + 0.587 * static_cast<double>(g) + 0.114 * static_cast<double>(b);
+         bDarkOut = (luminance < 128.0);
+         return true;
+      }
+
+
+      bool read_pcmanfm_qt_setting(const std::string & section, const std::string & key, std::string & outValue)
+      {
+         const char * profiles[] = {"lxqt", "default"};
+         for (const auto & dir : xdg_config_search_dirs())
+         {
+            for (const char * profile : profiles)
+            {
+               std::string path = build_path(dir, "pcmanfm-qt", profile, "settings.conf");
+               std::string val;
+               if (read_ini_value(path, section, key, val) && !val.empty())
+               {
+                  outValue = std::move(val);
+                  return true;
+               }
+            }
+         }
+         return false;
+      }
+
+
+      std::string get_lxqt_wallpaper(::collection::index iMonitorIndex, const ::string_array_base & straOutputNames)
+      {
+         std::string perScreen;
+         if (read_pcmanfm_qt_setting("Desktop", "PerScreenWallpaper", perScreen)
+            && to_lower_copy(perScreen) == "true"
+            && iMonitorIndex >= 0
+            && iMonitorIndex < straOutputNames.get_count())
+         {
+            std::string outputName = trim_copy(straOutputNames[iMonitorIndex].c_str());
+            if (!outputName.empty() && outputName != "default")
+            {
+               std::string perScreenWallpaper;
+               if (read_pcmanfm_qt_setting(outputName, "Wallpaper", perScreenWallpaper))
+               {
+                  return perScreenWallpaper;
+               }
+            }
+         }
+
+         std::string wallpaper;
+         read_pcmanfm_qt_setting("Desktop", "Wallpaper", wallpaper);
+         return wallpaper;
+      }
+
+
+      bool pcmanfm_qt_dbus_set_wallpaper(const std::string & strPath, const std::string & strMode)
+      {
+         GError * error = nullptr;
+         GDBusConnection * conn = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, &error);
+         if (!conn)
+         {
+            g_clear_error(&error);
+            return false;
+         }
+
+         GVariant * reply = g_dbus_connection_call_sync(
+            conn,
+            "org.pcmanfm.PCManFM",
+            "/Application",
+            "org.pcmanfm.Application",
+            "setWallpaper",
+            g_variant_new("(ss)", strPath.c_str(), strMode.c_str()),
+            nullptr,
+            G_DBUS_CALL_FLAGS_NONE,
+            5000,
+            nullptr,
+            &error);
+
+         g_object_unref(conn);
+
+         if (!reply)
+         {
+            g_clear_error(&error);
+            return false;
+         }
+
+         g_variant_unref(reply);
+         return true;
+      }
+
+
+      bool set_lxqt_wallpaper(const std::string & strPath)
+      {
+         std::string currentMode;
+         read_pcmanfm_qt_setting("Desktop", "WallpaperMode", currentMode);
+         std::string lowerMode = to_lower_copy(trim_copy(currentMode));
+         std::string desiredMode = (lowerMode.empty() || lowerMode == "color") ? "zoom" : "";
+
+         if (pcmanfm_qt_dbus_set_wallpaper(strPath, desiredMode))
+         {
+            return true;
+         }
+
+         std::vector<std::string> args = {"pcmanfm-qt", "--set-wallpaper", strPath};
+         if (!desiredMode.empty())
+         {
+            args.emplace_back("--wallpaper-mode");
+            args.push_back(desiredMode);
+         }
+         if (run_command(args))
+         {
+            return true;
+         }
+
+         if (const gchar * wayland = g_getenv("WAYLAND_DISPLAY"); wayland && *wayland)
+         {
+            if (run_command({"swaybg", "-i", strPath, "-m", "fill"}))
+            {
+               return true;
+            }
+         }
+
+         return false;
+      }
+
+
+      bool read_lxqt_conf_value(const std::string & section, const std::string & key, std::string & outValue)
+      {
+         for (const auto & dir : xdg_config_search_dirs())
+         {
+            std::string path = build_path(dir, "lxqt", "lxqt.conf");
+            std::string val;
+            if (read_ini_value(path, section, key, val) && !val.empty())
+            {
+               outValue = std::move(val);
+               return true;
+            }
+         }
+         std::string val;
+         if (read_ini_value("/usr/share/lxqt/lxqt.conf", section, key, val) && !val.empty())
+         {
+            outValue = std::move(val);
+            return true;
+         }
+         return false;
+      }
+
+
+      std::string read_lxqt_system_default_theme()
+      {
+         const gchar * const * sysDirs = g_get_system_config_dirs();
+         if (sysDirs)
+         {
+            for (const gchar * const * p = sysDirs; *p; ++p)
+            {
+               if (**p)
+               {
+                  std::string val;
+                  if (read_ini_value(build_path(*p, "lxqt", "lxqt.conf"), "General", "theme", val) && !val.empty())
+                  {
+                     return val;
+                  }
+               }
+            }
+         }
+         std::string val;
+         read_ini_value("/usr/share/lxqt/lxqt.conf", "General", "theme", val);
+         return val;
+      }
+
+
+      bool lxqt_theme_exists(const std::string & themeName)
+      {
+         if (themeName.empty()) return false;
+         for (const auto & dir : xdg_data_search_dirs())
+         {
+            std::string path = build_path(dir, "lxqt", "themes", themeName.c_str());
+            if (g_file_test(path.c_str(), G_FILE_TEST_IS_DIR) == TRUE)
+            {
+               return true;
+            }
+         }
+         return false;
+      }
+
+
+      std::string find_lxqt_palette_file(const std::string & paletteName)
+      {
+         if (paletteName.empty()) return {};
+         std::string targetLower = to_lower_copy(paletteName);
+
+         for (const auto & dir : xdg_data_search_dirs())
+         {
+            std::string palDir = build_path(dir, "lxqt", "palettes");
+            GDir * d = g_dir_open(palDir.c_str(), 0, nullptr);
+            if (!d) continue;
+            while (const gchar * name = g_dir_read_name(d))
+            {
+               if (to_lower_copy(name) == targetLower)
+               {
+                  std::string fullPath = build_path(palDir, name);
+                  if (g_file_test(fullPath.c_str(), G_FILE_TEST_IS_REGULAR) == TRUE)
+                  {
+                     g_dir_close(d);
+                     return fullPath;
+                  }
+               }
+            }
+            g_dir_close(d);
+         }
+         return {};
+      }
+
+
+      bool is_lxqt_theme_dark(const std::string & themeName)
+      {
+         std::string paletteFile = find_lxqt_palette_file(themeName);
+         if (!paletteFile.empty())
+         {
+            std::string color;
+            bool bDark = false;
+            if ((read_ini_value(paletteFile, "Palette", "window_color", color)
+               || read_ini_value(paletteFile, "Palette", "base_color", color))
+               && is_dark_hex_color(color, bDark))
+            {
+               return bDark;
+            }
+         }
+         return icontains(themeName, "dark");
+      }
+
+
+      bool detect_lxqt_dark_mode(bool & bDarkOut)
+      {
+         std::string paletteOverride;
+         if (read_lxqt_conf_value("General", "palette_override", paletteOverride)
+            && to_lower_copy(paletteOverride) == "true")
+         {
+            std::string color;
+            if ((read_lxqt_conf_value("Palette", "window_color", color)
+               || read_lxqt_conf_value("Palette", "base_color", color))
+               && is_dark_hex_color(color, bDarkOut))
+            {
+               return true;
+            }
+         }
+
+         std::string theme;
+         if (read_lxqt_conf_value("General", "theme", theme))
+         {
+            bDarkOut = is_lxqt_theme_dark(theme);
+            return true;
+         }
+
+         return false;
+      }
+
+
+      bool apply_lxqt_theme(const std::string & themeName, bool bHasDarkHint, bool bDarkHint)
+      {
+         const gchar * userConfig = g_get_user_config_dir();
+         if (!userConfig || !*userConfig) return false;
+
+         std::string confPath = build_path(userConfig, "lxqt", "lxqt.conf");
+         std::vector<IniSectionUpdate> updates;
+
+         IniSectionUpdate generalUpdate;
+         generalUpdate.section = "General";
+         generalUpdate.entries.emplace_back("__userfile__", "true");
+         generalUpdate.entries.emplace_back("theme", themeName);
+
+         std::string paletteFile = find_lxqt_palette_file(themeName);
+         if (paletteFile.empty() && (bHasDarkHint || to_lower_copy(themeName) != "system"))
+         {
+            bool bDark = bHasDarkHint ? bDarkHint : is_lxqt_theme_dark(themeName);
+            paletteFile = find_lxqt_palette_file(bDark ? "Dark" : "Light");
+         }
+
+         if (!paletteFile.empty())
+         {
+            auto paletteEntries = read_ini_section(paletteFile, "Palette");
+            if (!paletteEntries.empty())
+            {
+               generalUpdate.entries.emplace_back("palette_override", "true");
+               updates.push_back(std::move(generalUpdate));
+               updates.push_back({"Palette", std::move(paletteEntries)});
+               return write_ini_sections(confPath, updates);
+            }
+         }
+         else if (to_lower_copy(themeName) == "system")
+         {
+            generalUpdate.entries.emplace_back("palette_override", "false");
+         }
+
+         updates.push_back(std::move(generalUpdate));
+         return write_ini_sections(confPath, updates);
+      }
+
+
+      std::string resolve_lxqt_theme_for_dark_mode(bool bDarkMode, const std::string & preferredTheme)
+      {
+         std::string trimmedPreferred = trim_copy(preferredTheme);
+         if (!trimmedPreferred.empty() && lxqt_theme_exists(trimmedPreferred))
+         {
+            return trimmedPreferred;
+         }
+
+         std::string currentTheme;
+         if (read_lxqt_conf_value("General", "theme", currentTheme) && !currentTheme.empty())
+         {
+            if (is_lxqt_theme_dark(currentTheme) == bDarkMode)
+            {
+               return currentTheme;
+            }
+         }
+
+         if (bDarkMode)
+         {
+            const char * darkCandidates[] = {"dark", "Valendas", "Leech", "ambiance", "Arch-Colors"};
+            for (const char * candidate : darkCandidates)
+            {
+               if (lxqt_theme_exists(candidate)) return candidate;
+            }
+            return "dark";
+         }
+
+         std::string defaultTheme = read_lxqt_system_default_theme();
+         if (!defaultTheme.empty() && !is_lxqt_theme_dark(defaultTheme) && lxqt_theme_exists(defaultTheme))
+         {
+            return defaultTheme;
+         }
+
+         const char * lightCandidates[] = {"light", "frost", "Clearlooks", "KDE-Plasma", "debian"};
+         for (const char * candidate : lightCandidates)
+         {
+            if (lxqt_theme_exists(candidate)) return candidate;
+         }
+         return "light";
+      }
+
+
+      bool set_lxqt_icon_theme(const std::string & iconTheme)
+      {
+         const gchar * userConfig = g_get_user_config_dir();
+         if (!userConfig || !*userConfig) return false;
+
+         std::string confPath = build_path(userConfig, "lxqt", "lxqt.conf");
+         return write_ini_sections(confPath, {
+            {"General", {{"__userfile__", "true"}, {"icon_theme", iconTheme}}}
+         });
       }
 
 
@@ -557,6 +1254,7 @@ namespace windowing_jammy
          case ::windowing::e_operating_ambient_mate:
          case ::windowing::e_operating_ambient_xfce:
          case ::windowing::e_operating_ambient_kde:
+         case ::windowing::e_operating_ambient_lxqt:
             return true;
          default:
             return false;
@@ -577,6 +1275,8 @@ namespace windowing_jammy
             return "MATE GTK Theme";
          case ::windowing::e_operating_ambient_xfce:
             return "XFCE GTK Theme";
+         case ::windowing::e_operating_ambient_lxqt:
+            return "LXQt Theme";
          default:
             return "System Theme";
       }
@@ -612,6 +1312,10 @@ namespace windowing_jammy
 
          case ::windowing::e_operating_ambient_mate:
             gsettings_get_string("org.mate.background", "picture-filename", result);
+            break;
+
+         case ::windowing::e_operating_ambient_lxqt:
+            result = get_lxqt_wallpaper(iMonitorIndex, straOutputNames);
             break;
 
          case ::windowing::e_operating_ambient_xfce:
@@ -683,6 +1387,13 @@ namespace windowing_jammy
 
          case ::windowing::e_operating_ambient_lxde:
             run_command({"pcmanfm", "-w", strPath});
+            break;
+
+         case ::windowing::e_operating_ambient_lxqt:
+            if (!set_lxqt_wallpaper(strPath))
+            {
+               throw ::exception(error_failed, "LXQt rejected the wallpaper setting.");
+            }
             break;
 
          case ::windowing::e_operating_ambient_labwc:
@@ -774,6 +1485,10 @@ namespace windowing_jammy
             gsettings_get_string("org.mate.interface", "gtk-theme", theme);
             break;
 
+         case ::windowing::e_operating_ambient_lxqt:
+            read_lxqt_conf_value("General", "theme", theme);
+            break;
+
          default:
             break;
       }
@@ -812,6 +1527,13 @@ namespace windowing_jammy
             gsettings_set_string("org.mate.interface", "gtk-theme", theme);
             break;
 
+         case ::windowing::e_operating_ambient_lxqt:
+            if (!apply_lxqt_theme(theme, false, false))
+            {
+               throw ::exception(error_failed, "LXQt rejected the theme setting.");
+            }
+            break;
+
          default:
             break;
       }
@@ -842,6 +1564,10 @@ namespace windowing_jammy
 
          case ::windowing::e_operating_ambient_mate:
             gsettings_set_string("org.mate.interface", "icon-theme", iconTheme);
+            break;
+
+         case ::windowing::e_operating_ambient_lxqt:
+            set_lxqt_icon_theme(iconTheme);
             break;
 
          default:
@@ -893,6 +1619,15 @@ namespace windowing_jammy
          if (gsettings_get_string("org.mate.interface", "gtk-theme", theme))
          {
             return icontains(theme, "dark");
+         }
+      }
+
+      if (edesktop == ::windowing::e_operating_ambient_lxqt)
+      {
+         bool bLxqtDark = false;
+         if (detect_lxqt_dark_mode(bLxqtDark))
+         {
+            return bLxqtDark;
          }
       }
 
@@ -953,6 +1688,17 @@ namespace windowing_jammy
             if (!theme.empty())
             {
                gsettings_set_string("org.mate.interface", "gtk-theme", theme);
+            }
+            gsettings_set_string("org.gnome.desktop.interface", "color-scheme", bDarkMode ? "prefer-dark" : "default");
+            break;
+         }
+
+         case ::windowing::e_operating_ambient_lxqt:
+         {
+            std::string theme = resolve_lxqt_theme_for_dark_mode(bDarkMode, preferred);
+            if (!apply_lxqt_theme(theme, true, bDarkMode))
+            {
+               throw ::exception(error_failed, "LXQt rejected the appearance setting.");
             }
             gsettings_set_string("org.gnome.desktop.interface", "color-scheme", bDarkMode ? "prefer-dark" : "default");
             break;
