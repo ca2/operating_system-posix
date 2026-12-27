@@ -41,6 +41,22 @@ if (${FILE_SYSTEM_INOTIFY})
 endif ()
 
 
+if (${FILE_SYSTEM_KQUEUE})
+
+
+	message(STATUS "Project: ${PROJECT_NAME} FILE_SYSTEM_KQUEUE")
+
+    list(APPEND library_source
+            kqueue/watcher.cpp
+            kqueue/watcher.h
+            kqueue/watch.cpp
+            kqueue/watch.h
+            )
+
+
+endif ()
+
+
 if (${INTERPROCESS_COMMUNICATION_SYSTEM_5})
 
     list(APPEND library_source
@@ -78,6 +94,16 @@ if (${FILE_SYSTEM_INOTIFY})
 
     target_compile_definitions(apex_posix PRIVATE FILE_SYSTEM_INOTIFY)
     target_compile_definitions(static_apex_posix PRIVATE FILE_SYSTEM_INOTIFY)
+
+
+endif ()
+
+
+if (${FILE_SYSTEM_KQUEUE})
+
+
+    target_compile_definitions(apex_posix PRIVATE FILE_SYSTEM_KQUEUE)
+    target_compile_definitions(static_apex_posix PRIVATE FILE_SYSTEM_KQUEUE)
 
 
 endif ()

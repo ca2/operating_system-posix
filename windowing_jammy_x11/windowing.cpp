@@ -110,4 +110,9 @@ namespace windowing_jammy_x11
       information() << "windowing_jammy_x11 appearance applied: " << (bDarkMode ? "dark" : "light");
    }
 
+   ::string windowing::file_icon_path(const ::scoped_string & path, ::i32 size)
+   {
+      return ::windowing_jammy::resolve_file_icon_path(path, size);
+   }
+
 } // namespace windowing_jammy_x11

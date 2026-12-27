@@ -5,10 +5,17 @@
 #include "acme/windowing/_.h"
 #include <gio/gio.h>
 #include <glib.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <mutex>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -1708,6 +1715,463 @@ namespace windowing_jammy
             gsettings_set_string("org.gnome.desktop.interface", "color-scheme", bDarkMode ? "prefer-dark" : "default");
             break;
       }
+   }
+
+
+   namespace
+   {
+
+      struct fdo_icon_dir
+      {
+         std::string subdir;
+         int size = 0;
+         int min_size = 0;
+         int max_size = 0;
+         int scale = 1;
+         int threshold = 2;
+         std::string type; // Fixed, Scalable, Threshold
+      };
+
+      struct fdo_icon_theme
+      {
+         std::string name;
+         std::vector<std::string> inherits;
+         std::vector<fdo_icon_dir> dirs;
+         bool loaded = false;
+      };
+
+      std::vector<std::string> get_icon_base_dirs()
+      {
+         std::vector<std::string> dirs;
+         auto add_unique = [&](const std::string & p) {
+            if (p.empty()) return;
+            if (std::find(dirs.begin(), dirs.end(), p) == dirs.end() && ::access(p.c_str(), R_OK | X_OK) == 0)
+            {
+               dirs.push_back(p);
+            }
+         };
+
+         const char * home = std::getenv("HOME");
+         if (home && *home)
+         {
+            add_unique(std::string(home) + "/.icons");
+         }
+
+         const char * xdg_data_home = std::getenv("XDG_DATA_HOME");
+         if (xdg_data_home && *xdg_data_home)
+         {
+            add_unique(std::string(xdg_data_home) + "/icons");
+         }
+         else if (home && *home)
+         {
+            add_unique(std::string(home) + "/.local/share/icons");
+         }
+
+         const char * xdg_data_dirs = std::getenv("XDG_DATA_DIRS");
+         if (xdg_data_dirs && *xdg_data_dirs)
+         {
+            std::string s(xdg_data_dirs);
+            size_t pos = 0;
+            while (pos <= s.size())
+            {
+               size_t colon = s.find(':', pos);
+               std::string entry = s.substr(pos, colon == std::string::npos ? std::string::npos : colon - pos);
+               while (entry.size() > 1 && entry.back() == '/') entry.pop_back();
+               if (!entry.empty()) add_unique(entry + "/icons");
+               if (colon == std::string::npos) break;
+               pos = colon + 1;
+            }
+         }
+
+         add_unique("/usr/local/share/icons");
+         add_unique("/usr/share/icons");
+         return dirs;
+      }
+
+      std::string read_ini_key(const std::string & filePath, const std::string & targetSection, const std::string & targetKey)
+      {
+         std::ifstream in(filePath);
+         if (!in.is_open()) return {};
+         std::string line;
+         std::string section;
+         while (std::getline(in, line))
+         {
+            std::string t = trim_copy(line);
+            if (t.empty() || t[0] == '#' || t[0] == ';') continue;
+            if (t.front() == '[' && t.back() == ']')
+            {
+               section = trim_copy(t.substr(1, t.size() - 2));
+               continue;
+            }
+            if (!targetSection.empty() && section != targetSection) continue;
+            auto eq = t.find('=');
+            if (eq == std::string::npos) continue;
+            std::string key = trim_copy(t.substr(0, eq));
+            if (key == targetKey)
+            {
+               return trim_copy(t.substr(eq + 1));
+            }
+         }
+         return {};
+      }
+
+      std::string detect_active_icon_theme()
+      {
+         const char * home = std::getenv("HOME");
+         if (home && *home)
+         {
+            std::string kdeTheme = read_ini_key(std::string(home) + "/.config/kdeglobals", "Icons", "Theme");
+            if (!kdeTheme.empty()) return kdeTheme;
+
+            std::string gtk4Theme = read_ini_key(std::string(home) + "/.config/gtk-4.0/settings.ini", "Settings", "gtk-icon-theme-name");
+            if (!gtk4Theme.empty()) return gtk4Theme;
+
+            std::string gtk3Theme = read_ini_key(std::string(home) + "/.config/gtk-3.0/settings.ini", "Settings", "gtk-icon-theme-name");
+            if (!gtk3Theme.empty()) return gtk3Theme;
+         }
+         return detect_dark_mode() ? "breeze-dark" : "breeze";
+      }
+
+      fdo_icon_theme load_fdo_theme(const std::string & themeName, const std::vector<std::string> & baseDirs)
+      {
+         fdo_icon_theme theme;
+         theme.name = themeName;
+         theme.loaded = true;
+
+         for (const auto & base : baseDirs)
+         {
+            std::string indexPath = base + "/" + themeName + "/index.theme";
+            std::ifstream in(indexPath);
+            if (!in.is_open()) continue;
+
+            std::string line;
+            std::string section;
+            std::unordered_map<std::string, fdo_icon_dir> dirMap;
+            std::vector<std::string> dirOrder;
+
+            auto parse_list = [](const std::string & val) {
+               std::vector<std::string> out;
+               size_t pos = 0;
+               while (pos <= val.size())
+               {
+                  size_t comma = val.find(',', pos);
+                  std::string item = trim_copy(val.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos));
+                  if (!item.empty()) out.push_back(item);
+                  if (comma == std::string::npos) break;
+                  pos = comma + 1;
+               }
+               return out;
+            };
+
+            while (std::getline(in, line))
+            {
+               std::string t = trim_copy(line);
+               if (t.empty() || t[0] == '#' || t[0] == ';') continue;
+               if (t.front() == '[' && t.back() == ']')
+               {
+                  section = trim_copy(t.substr(1, t.size() - 2));
+                  continue;
+               }
+               auto eq = t.find('=');
+               if (eq == std::string::npos) continue;
+               std::string key = trim_copy(t.substr(0, eq));
+               std::string val = trim_copy(t.substr(eq + 1));
+
+               if (section == "Icon Theme")
+               {
+                  if (key == "Inherits")
+                  {
+                     for (auto & inh : parse_list(val))
+                     {
+                        if (std::find(theme.inherits.begin(), theme.inherits.end(), inh) == theme.inherits.end())
+                           theme.inherits.push_back(inh);
+                     }
+                  }
+                  else if (key == "Directories" || key == "ScaledDirectories")
+                  {
+                     for (auto & d : parse_list(val))
+                     {
+                        if (dirMap.find(d) == dirMap.end())
+                        {
+                           fdo_icon_dir idir;
+                           idir.subdir = d;
+                           dirMap[d] = idir;
+                           dirOrder.push_back(d);
+                        }
+                     }
+                  }
+               }
+               else if (!section.empty())
+               {
+                  auto it = dirMap.find(section);
+                  if (it != dirMap.end())
+                  {
+                     if (key == "Size") it->second.size = std::atoi(val.c_str());
+                     else if (key == "MinSize") it->second.min_size = std::atoi(val.c_str());
+                     else if (key == "MaxSize") it->second.max_size = std::atoi(val.c_str());
+                     else if (key == "Scale") it->second.scale = std::max(1, std::atoi(val.c_str()));
+                     else if (key == "Threshold") it->second.threshold = std::atoi(val.c_str());
+                     else if (key == "Type") it->second.type = val;
+                  }
+               }
+            }
+
+            for (const auto & d : dirOrder)
+            {
+               auto & entry = dirMap[d];
+               if (entry.size > 0)
+               {
+                  if (entry.min_size <= 0) entry.min_size = entry.size;
+                  if (entry.max_size <= 0) entry.max_size = entry.size;
+                  theme.dirs.push_back(entry);
+               }
+            }
+            break;
+         }
+
+         return theme;
+      }
+
+      int icon_dir_distance(const fdo_icon_dir & d, int requestedSize)
+      {
+         int penalty = (d.scale > 1) ? 500 : 0;
+         if (d.type == "Scalable")
+         {
+            if (requestedSize >= d.min_size && requestedSize <= d.max_size)
+               return penalty + std::abs(d.size - requestedSize) / 8;
+            if (requestedSize < d.min_size)
+               return penalty + (d.min_size - requestedSize) + 20;
+            return penalty + (requestedSize - d.max_size) + 20;
+         }
+         if (d.type == "Threshold")
+         {
+            if (std::abs(d.size - requestedSize) <= d.threshold)
+               return penalty + std::abs(d.size - requestedSize);
+            return penalty + std::abs(d.size - requestedSize) + 10;
+         }
+         // Fixed or unspecified
+         return penalty + std::abs(d.size - requestedSize);
+      }
+
+      std::string lookup_icon_in_themes(const std::vector<std::string> & iconNames, int size)
+      {
+         static std::mutex s_mutex;
+         static std::vector<std::string> s_baseDirs;
+         static std::unordered_map<std::string, fdo_icon_theme> s_themes;
+         static std::unordered_map<std::string, std::string> s_cache;
+         static std::string s_activeTheme;
+
+         std::lock_guard<std::mutex> lock(s_mutex);
+
+         if (s_baseDirs.empty())
+         {
+            s_baseDirs = get_icon_base_dirs();
+         }
+         if (s_activeTheme.empty())
+         {
+            s_activeTheme = detect_active_icon_theme();
+         }
+
+         std::string cacheKey = s_activeTheme + "|" + std::to_string(size);
+         for (const auto & n : iconNames)
+         {
+            cacheKey += "|" + n;
+         }
+         if (auto it = s_cache.find(cacheKey); it != s_cache.end())
+         {
+            return it->second;
+         }
+
+         // Build ordered theme list via BFS over Inherits
+         std::vector<std::string> queue;
+         std::unordered_set<std::string> seen;
+         auto push_theme = [&](const std::string & t) {
+            if (!t.empty() && seen.insert(t).second) queue.push_back(t);
+         };
+
+         push_theme(s_activeTheme);
+         for (size_t i = 0; i < queue.size(); ++i)
+         {
+            const std::string tname = queue[i];
+            if (s_themes.find(tname) == s_themes.end())
+            {
+               s_themes[tname] = load_fdo_theme(tname, s_baseDirs);
+            }
+            for (const auto & inh : s_themes[tname].inherits)
+            {
+               push_theme(inh);
+            }
+         }
+         push_theme("breeze");
+         push_theme("Adwaita");
+         push_theme("oxygen");
+         push_theme("Tango");
+         push_theme("hicolor");
+
+         // Pass 1: prefer raster .png across the theme chain (avoids CSS currentColor/style issues in nanosvg).
+         // Pass 2: fall back to .svg across the theme chain when no .png is available.
+         for (int pass = 0; pass < 2; ++pass)
+         {
+            const char * ext = (pass == 0) ? ".png" : ".svg";
+
+            for (const auto & tname : queue)
+            {
+               if (s_themes.find(tname) == s_themes.end())
+               {
+                  s_themes[tname] = load_fdo_theme(tname, s_baseDirs);
+               }
+               const auto & theme = s_themes[tname];
+               if (theme.dirs.empty()) continue;
+
+               std::vector<const fdo_icon_dir *> sortedDirs;
+               sortedDirs.reserve(theme.dirs.size());
+               for (const auto & d : theme.dirs) sortedDirs.push_back(&d);
+               std::stable_sort(sortedDirs.begin(), sortedDirs.end(), [size](const fdo_icon_dir * a, const fdo_icon_dir * b) {
+                  return icon_dir_distance(*a, size) < icon_dir_distance(*b, size);
+               });
+
+               for (const auto & name : iconNames)
+               {
+                  for (const auto * dir : sortedDirs)
+                  {
+                     for (const auto & base : s_baseDirs)
+                     {
+                        std::string iconPath = base + "/" + tname + "/" + dir->subdir + "/" + name + ext;
+                        if (::access(iconPath.c_str(), R_OK) == 0)
+                        {
+                           s_cache[cacheKey] = iconPath;
+                           return iconPath;
+                        }
+                     }
+                  }
+               }
+            }
+         }
+
+         s_cache[cacheKey] = {};
+         return {};
+      }
+
+      void collect_gicon_names(GIcon * gicon, std::vector<std::string> & names, std::string & directFilePath)
+      {
+         if (!gicon) return;
+         if (G_IS_EMBLEMED_ICON(gicon))
+         {
+            collect_gicon_names(g_emblemed_icon_get_icon(G_EMBLEMED_ICON(gicon)), names, directFilePath);
+            return;
+         }
+         if (G_IS_FILE_ICON(gicon))
+         {
+            GFile * f = g_file_icon_get_file(G_FILE_ICON(gicon));
+            if (f)
+            {
+               if (char * p = g_file_get_path(f))
+               {
+                  if (::access(p, R_OK) == 0)
+                     directFilePath = p;
+                  g_free(p);
+               }
+            }
+            return;
+         }
+         if (G_IS_THEMED_ICON(gicon))
+         {
+            const gchar * const * icon_names = g_themed_icon_get_names(G_THEMED_ICON(gicon));
+            if (icon_names)
+            {
+               for (int i = 0; icon_names[i] != nullptr; ++i)
+               {
+                  if (*icon_names[i]) names.emplace_back(icon_names[i]);
+               }
+            }
+         }
+      }
+
+   } // namespace
+
+
+   ::string resolve_file_icon_path(const ::scoped_string & scopedstrPath, ::i32 iSize)
+   {
+      if (scopedstrPath.is_empty())
+         return {};
+
+      std::string strPath(scopedstrPath.begin(), scopedstrPath.end());
+      int size = iSize > 0 ? iSize : 48;
+
+      std::vector<std::string> iconNames;
+      std::string directFilePath;
+
+      struct stat st = {};
+      bool bExists = (::stat(strPath.c_str(), &st) == 0);
+      bool bIsDir = bExists && S_ISDIR(st.st_mode);
+
+      if (bExists)
+      {
+         GFile * gfile = g_file_new_for_path(strPath.c_str());
+         if (gfile)
+         {
+            GFileInfo * info = g_file_query_info(
+               gfile,
+               G_FILE_ATTRIBUTE_STANDARD_ICON "," G_FILE_ATTRIBUTE_STANDARD_CONTENT_TYPE,
+               G_FILE_QUERY_INFO_NONE,
+               nullptr,
+               nullptr);
+            if (info)
+            {
+               GIcon * gicon = g_file_info_get_icon(info);
+               collect_gicon_names(gicon, iconNames, directFilePath);
+               g_object_unref(info);
+            }
+            g_object_unref(gfile);
+         }
+      }
+
+      if (!directFilePath.empty())
+      {
+         return ::string(directFilePath.c_str());
+      }
+
+      if (iconNames.empty())
+      {
+         if (bIsDir)
+         {
+            iconNames.emplace_back("folder");
+            iconNames.emplace_back("inode-directory");
+         }
+         else
+         {
+            gboolean uncertain = FALSE;
+            char * content_type = g_content_type_guess(strPath.c_str(), nullptr, 0, &uncertain);
+            if (content_type)
+            {
+               GIcon * gicon = g_content_type_get_icon(content_type);
+               if (gicon)
+               {
+                  collect_gicon_names(gicon, iconNames, directFilePath);
+                  g_object_unref(gicon);
+               }
+               g_free(content_type);
+            }
+            if (!directFilePath.empty())
+            {
+               return ::string(directFilePath.c_str());
+            }
+         }
+      }
+
+      if (bIsDir)
+      {
+         iconNames.emplace_back("folder");
+         iconNames.emplace_back("inode-directory");
+      }
+      else
+      {
+         iconNames.emplace_back("text-x-generic");
+         iconNames.emplace_back("application-octet-stream");
+      }
+
+      std::string resolved = lookup_icon_in_themes(iconNames, size);
+      return resolved.empty() ? ::string() : ::string(resolved.c_str());
    }
 
 

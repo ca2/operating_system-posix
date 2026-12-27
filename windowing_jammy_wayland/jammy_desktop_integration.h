@@ -22,5 +22,7 @@ namespace windowing_jammy
    bool detect_dark_mode();
    void apply_dark_mode(bool bDarkMode, const ::scoped_string & scopedstrPreferredTheme);
 
+   ::string resolve_file_icon_path(const ::scoped_string & scopedstrPath, ::i32 iSize);
+
 
 } // namespace windowing_jammy

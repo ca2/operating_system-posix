@@ -141,6 +141,11 @@ namespace acme_windowing_jammy_x11
       if (m_pacmewindowingjammyx11window) m_pacmewindowingjammyx11window->release_external_presentation();
    }
 
+   unsigned long window::native_x11_window() const
+   {
+      return m_pacmewindowingjammyx11window ? static_cast<unsigned long>(m_pacmewindowingjammyx11window->handle()) : 0;
+   }
+
    bool window::native_surface_configured() const
    {
       return m_pacmewindowingjammyx11window && m_pacmewindowingjammyx11window->configured();
@@ -154,6 +159,7 @@ namespace acme_windowing_jammy_x11
    void window::show_window(::user_interface::enum_show_window state)
    {
       m_visible = state != ::user_interface::e_show_window_hide;
+      m_lX11MapNotify = m_visible ? 1 : 0;
       if (!m_pacmewindowingjammyx11window) return;
       if (m_visible)
       {

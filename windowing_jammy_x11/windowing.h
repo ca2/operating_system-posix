@@ -3,6 +3,7 @@
 
 #include "windowing_posix/windowing.h"
 #include "acme_windowing_jammy_x11/windowing.h"
+#include "acme/windowing/file_icon_provider.h"
 #include <atomic>
 #include <mutex>
 
@@ -12,7 +13,8 @@ namespace windowing_jammy_x11
 
    class windowing :
       virtual public ::acme_windowing_jammy_x11::windowing,
-      virtual public ::windowing_posix::windowing
+      virtual public ::windowing_posix::windowing,
+      public ::acme::windowing::file_icon_provider
    {
    public:
       void initialize_windowing() override;
@@ -35,6 +37,7 @@ namespace windowing_jammy_x11
       bool dark_mode() override;
       void fetch_dark_mode() override;
       void set_dark_mode(bool bDarkMode) override;
+      ::string file_icon_path(const ::scoped_string & path, ::i32 size) override;
    };
 
 } // namespace windowing_jammy_x11

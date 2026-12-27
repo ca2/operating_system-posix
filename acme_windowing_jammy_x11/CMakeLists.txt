@@ -27,6 +27,10 @@ list(APPEND library_source
         windowing.h
 )
 
+if(${__BSD__})
+    list(APPEND library_source bsd_x11_session.cpp)
+endif()
+
 
 pkg_check_modules(NATIVE_X11 REQUIRED IMPORTED_TARGET x11 xext xrandr xkbcommon)
 
