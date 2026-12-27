@@ -17,6 +17,11 @@
 #include "inotify/watch.h"
 #include "inotify/watcher.h"
 
+#elif defined(FILE_SYSTEM_KQUEUE)
+
+#include "kqueue/watch.h"
+#include "kqueue/watcher.h"
+
 #endif
 
 __FACTORY_EXPORT void acme_posix_factory(::factory::factory * pfactory);
@@ -33,6 +38,11 @@ __FACTORY_EXPORT void apex_posix_factory(::factory::factory * pfactory)
    
    pfactory->add_factory_item < ::inotify::watcher, ::file::watcher >();
    pfactory->add_factory_item < ::inotify::watch, ::file::watch >();
+
+#elif defined(FILE_SYSTEM_KQUEUE)
+
+   pfactory->add_factory_item < ::kqueue_watcher::watcher, ::file::watcher >();
+   pfactory->add_factory_item < ::kqueue_watcher::watch, ::file::watch >();
 
 #endif
 

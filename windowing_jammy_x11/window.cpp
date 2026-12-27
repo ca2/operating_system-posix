@@ -10,7 +10,11 @@
 #include "aura/message/user.h"
 #include "aura/windowing/cursor.h"
 
+#ifdef FREEBSD
+#include <dev/evdev/input-event-codes.h>
+#else
 #include <linux/input-event-codes.h>
+#endif
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 

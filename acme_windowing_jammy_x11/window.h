@@ -50,6 +50,7 @@ namespace acme_windowing_jammy_x11
       void update_window() override;
       void acquire_external_presentation() override;
       void release_external_presentation() override;
+      unsigned long native_x11_window() const override;
       bool native_surface_configured() const override;
       void set_size_unlocked(const ::i32_size & size) override;
 

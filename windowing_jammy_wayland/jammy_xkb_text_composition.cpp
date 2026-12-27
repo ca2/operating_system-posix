@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 #include <dlfcn.h>
+#include <unistd.h>
 #include <vector>
 
 bool jammy_xkb_text_composition::load()
@@ -58,12 +59,27 @@ bool jammy_xkb_text_composition::initialize_compose_state()
       pszLocale = std::getenv("LANG");
 
    if (!pszLocale || !*pszLocale)
-      pszLocale = "C";
+      pszLocale = "en_US.UTF-8";
+
+#ifdef __FreeBSD__
+   if (!std::getenv("XLOCALEDIR") && access("/usr/local/lib/X11/locale/compose.dir", R_OK) == 0)
+   {
+      setenv("XLOCALEDIR", "/usr/local/lib/X11/locale", 0);
+   }
+#endif
 
    m_ptable = m_pfn_compose_table_new_from_locale(
       m_pcontext,
       pszLocale,
       XKB_COMPOSE_COMPILE_NO_FLAGS);
+
+   if (!m_ptable)
+   {
+      m_ptable = m_pfn_compose_table_new_from_locale(
+         m_pcontext,
+         "en_US.UTF-8",
+         XKB_COMPOSE_COMPILE_NO_FLAGS);
+   }
 
    if (!m_ptable)
       return false;

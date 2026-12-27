@@ -8,7 +8,7 @@
 #include "window.h"
 #include "apex/input/input.h"
 //#include "aura/user/user/interaction_impl.h"
-#if !defined(HAS_GTK3) && !defined(HAS_GTK4) && !defined(HAS_KDE5) && !defined(HAS_KDE6)
+#if defined(WITH_X11) && !defined(HAS_GTK3) && !defined(HAS_GTK4) && !defined(HAS_KDE5) && !defined(HAS_KDE6)
 #include <X11/Xutil.h>
 #endif
 

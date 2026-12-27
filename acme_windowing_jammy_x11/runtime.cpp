@@ -10,7 +10,11 @@
 #include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
 #undef pointer
+#ifdef FREEBSD
+#include <dev/evdev/input-event-codes.h>
+#else
 #include <linux/input-event-codes.h>
+#endif
 #include <sys/eventfd.h>
 #include <unistd.h>
 
@@ -21,6 +25,10 @@
 #include <future>
 #include <mutex>
 #include <stdexcept>
+
+#ifdef __BSD__
+void discover_bsd_x11_session_environment();
+#endif
 
 
 namespace acme_windowing_jammy_x11
@@ -384,18 +392,25 @@ namespace acme_windowing_jammy_x11
 
          if (keyboard_state)
          {
-            if (!has_xkb)
+            const uint32_t event_group = (ev.xkey.state >> 13) & 3u;
+            if (keymap && event_group >= xkb_keymap_num_layouts(keymap))
             {
-               xkb_state_update_mask(keyboard_state, ev.xkey.state & 0xFFu, 0, 0, 0, 0, (ev.xkey.state >> 13) & 3u);
+               reload_keymap();
             }
-            xkb_state_key_get_utf8(keyboard_state, x11_keycode, text, sizeof(text));
-            symbol = xkb_state_key_get_one_sym(keyboard_state, x11_keycode);
+            if (keyboard_state)
+            {
+               // Always reflect the exact modifier mask and XKB group carried by this XKeyEvent
+               // so per-window or live KDE layout switches (e.g. br -> dk) take effect immediately.
+               xkb_state_update_mask(keyboard_state, ev.xkey.state & 0xFFu, 0, 0, 0, 0, event_group);
+               xkb_state_key_get_utf8(keyboard_state, x11_keycode, text, sizeof(text));
+               symbol = xkb_state_key_get_one_sym(keyboard_state, x11_keycode);
 
-            const char * shortcut_modifiers[] = {XKB_MOD_NAME_CTRL, XKB_MOD_NAME_ALT, XKB_MOD_NAME_LOGO};
-            shortcut = std::any_of(std::begin(shortcut_modifiers), std::end(shortcut_modifiers),
-               [this](const char * modifier) {
-                  return xkb_state_mod_name_is_active(keyboard_state, modifier, XKB_STATE_MODS_EFFECTIVE) > 0;
-               });
+               const char * shortcut_modifiers[] = {XKB_MOD_NAME_CTRL, XKB_MOD_NAME_ALT, XKB_MOD_NAME_LOGO};
+               shortcut = std::any_of(std::begin(shortcut_modifiers), std::end(shortcut_modifiers),
+                  [this](const char * modifier) {
+                     return xkb_state_mod_name_is_active(keyboard_state, modifier, XKB_STATE_MODS_EFFECTIVE) > 0;
+                  });
+            }
          }
          else
          {
@@ -484,6 +499,9 @@ namespace acme_windowing_jammy_x11
 
       auto s = state.get();
       s->owner = this;
+#ifdef __BSD__
+      discover_bsd_x11_session_environment();
+#endif
       s->display = XOpenDisplay(nullptr);
       if (!s->display) throw std::runtime_error("Cannot connect to X11 display");
 
