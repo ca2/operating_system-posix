@@ -10,7 +10,11 @@
 #include <X11/cursorfont.h>
 #include <X11/extensions/Xrandr.h>
 #undef pointer
+#ifdef FREEBSD
+#include <dev/evdev/input-event-codes.h>
+#else
 #include <linux/input-event-codes.h>
+#endif
 #include <sys/eventfd.h>
 #include <unistd.h>
 

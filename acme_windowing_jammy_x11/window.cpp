@@ -16,7 +16,11 @@
 #include "acme/windowing/windowing.h"
 #include "acme/platform/system.h"
 
+#ifdef FREEBSD
+#include <dev/evdev/input-event-codes.h>
+#else
 #include <linux/input-event-codes.h>
+#endif
 #include <xkbcommon/xkbcommon.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
