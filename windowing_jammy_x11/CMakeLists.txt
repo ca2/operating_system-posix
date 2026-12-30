@@ -33,7 +33,7 @@ list(APPEND library_source
 
 add_library(${PROJECT_NAME} SHARED ${library_source})
 
-target_link_libraries(${PROJECT_NAME} PRIVATE acme_windowing_jammy_x11 windowing_posix aura apex acme PkgConfig::JAMMY_NOTIFY_ICON ${CMAKE_DL_LIBS})
+target_link_libraries(${PROJECT_NAME} PRIVATE acme_windowing_jammy_x11 windowing_posix aura apex acme PkgConfig::JAMMY_NOTIFY_ICON ${CMAKE_DL_LIBS} ${global_library_references})
 target_include_directories(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR}/../..)
 target_compile_definitions(${PROJECT_NAME} PRIVATE _${PROJECT_NAME}_project)
 target_link_options(${PROJECT_NAME} PRIVATE -Wl,-z,defs -Wl,-rpath,\$ORIGIN)
