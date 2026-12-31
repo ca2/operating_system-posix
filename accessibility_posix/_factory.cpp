@@ -42,7 +42,7 @@
 //
 
 
-IMPLEMENT_FACTORY(accessibility_windows)
+IMPLEMENT_FACTORY(accessibility_posix)
 {
 
 

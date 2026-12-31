@@ -1292,7 +1292,38 @@ namespace acme_posix
 
       information("os/linux_process.cpp app_get_pid (" + string(scopedstr) + ")");
 
-   ::process_identifier_array ia;
+      ::process_identifier_array ia;
+
+#if defined(FREEBSD)
+
+      auto processidentifiera = processes_identifiers();
+
+      for (auto iPid : processidentifiera)
+      {
+
+         if (iPid > 0)
+         {
+
+            ::file::path path = process_identifier_module_path(iPid);
+
+            string strPath = path;
+
+            strPath.case_insensitive_ends_eat(" (deleted)");
+
+            if (strPath == scopedstr)
+            {
+
+               ia.add(iPid);
+
+            }
+
+         }
+
+      }
+
+      return ia;
+
+#endif
 
       ::file::listing_base listing;
 

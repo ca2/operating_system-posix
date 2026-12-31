@@ -2,6 +2,7 @@
 #include "process_control.h"
 #include <cerrno>
 #include <csignal>
+#include <sys/wait.h>
 
 
 namespace accessibility_posix::process_control
@@ -59,6 +60,18 @@ namespace accessibility_posix::process_control
 
       for (;;)
       {
+
+         // If the target is a direct child of the current process (e.g. an app
+         // previously launched by store), reap it so it does not stay a zombie
+         // for which kill(pid, 0) keeps returning 0.
+         pid_t reaped = ::waitpid((pid_t) processidentifier, nullptr, WNOHANG);
+
+         if (reaped == (pid_t) processidentifier)
+         {
+
+            return success;
+
+         }
 
          if (::kill((pid_t) processidentifier, 0) != 0)
          {

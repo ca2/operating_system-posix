@@ -130,6 +130,8 @@ if (${WIN32})
        Credui)
 elseif(${LINUX} OR ${__BSD__})
 
+    set(PKGCONFIG_CFLAGS "")
+    set(PKGCONFIG_LIBRARIES "")
     if(${USE_PKGCONFIG})
        if(${HAS_GTK4})
           pkg_check_modules(PKGCONFIG glib-2.0 freetype2 gtk+-4.0)
